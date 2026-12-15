@@ -204,7 +204,7 @@ function nk(v){
 }
 const p2=n=>String(n).padStart(2,'0');
 function localDate(d){ d=d||new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
-function localTime(iso){ const d=new Date(iso); return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()); }
+function localTime(iso){ const d=new Date(iso); return p2(d.getHours())+':'+p2(d.getMinutes()); }
 function stamp(){ const d=new Date(); return d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes()); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function toast(msg,ms){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'),ms||2000); }
@@ -767,7 +767,7 @@ async function patchWorkbook(z,sheetPath,specs,startRow,updates){
 function okText(evs){
   if(!evs.length||!evs.every(e=>e.ok)) return '';
   const last=evs.map(e=>e.okAt).filter(Boolean).sort().pop(), by=evs.map(e=>e.okBy).filter(Boolean).pop();
-  return '확인 '+(last?localDate(new Date(last)):'')+(by?' '+by:'');
+  return '확인'+(by?' '+by:'')+(last?' - '+localDate(new Date(last)):'');
 }
 function rowSpecs(groups){
   return groups.map(g=>{

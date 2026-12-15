@@ -42,6 +42,7 @@ const CPATH=(DIR?DIR+'/':'')+'confirm.json';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/'+CPATH.split('/').map(encodeURIComponent).join('/');
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}}, lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
 let D=[], C={}, token=lsGet('ship_view_token'), who=lsGet('ship_view_name');
+const ymd=s=>{const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const ts=s=>s?Date.parse(s)||0:0;
 function eff(e){const c=C[e.id];const pt=ts(e.okTs)||ts(e.okAt);
  if(c&&ts(c.at)>=pt) return {ok:!!c.ok,at:c.at,by:c.by||''};
@@ -54,8 +55,8 @@ function draw(){const r=rows(),n=r.filter(e=>eff(e).ok).length,all=D.filter(e=>e
  $('sum').textContent=`${r.length}건 (확인 ${n} · 미확인 ${r.length-n})`+(r.length>500?' · 최근 500건만 표시':'')+(token?' · 행을 더블 클릭하거나 체크하면 확인 표시':'');
  $('body').innerHTML=r.slice(0,500).map(e=>{const x=eff(e);
   const mark=token?`<input type="checkbox" data-id="${esc(e.id)}" ${x.ok?'checked':''}> `:'';
-  const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' · '+esc(x.by):''}</span>`:'<span class="tag">미확인</span>';
-  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${e.time}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||'<tr><td colspan="9" class="sub">내역이 없습니다.</td></tr>';
+  const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' '+esc(x.by):''}${x.at?' - '+ymd(x.at):''}</span>`:'<span class="tag">미확인</span>';
+  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||'<tr><td colspan="9" class="sub">내역이 없습니다.</td></tr>';
  $('btnAll').style.display=token?'':'none';}
 const H=()=>({'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
 const b64=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b)};
