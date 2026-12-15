@@ -600,6 +600,8 @@ async function onShipScan(raw){
     if(pickProduct.noReg){ return shipFor({type:'MANUAL',key:'',raw:txt},{code}); }
     reg={key:p.key,type:p.type,code}; S.barcodes.push(reg); save();
   }
+  // 글자만으로 된 값(예: body)은 배치번호가 아니라 검색어로 보고, 배치 없이 이번 출고만 기록
+  if(p.type==='1D'&&/^[A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ ]+$/.test(p.key)) return shipFor({type:'MANUAL',key:'',raw:txt},reg);
   return shipFor(p,reg);
 }
 async function shipFor(p,reg){
