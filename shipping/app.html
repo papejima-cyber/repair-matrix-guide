@@ -89,6 +89,7 @@ details summary{cursor:pointer;color:var(--pri)}
     </div>
     <div class="card">
       <input id="scan" type="text" autocomplete="off" placeholder="여기에 부품 바코드를 스캔하세요">
+      <div class="row" style="margin-top:8px"><button id="btnSearchShip">바코드 없이 부품 검색해서 출고</button><span class="hint">바코드가 없거나 잘 안 읽힐 때 사용합니다 (배치·SN은 기록되지 않습니다)</span></div>
       <div id="res"><span class="sub">스캔 결과가 여기에 표시됩니다.</span></div>
       <div class="hint" style="margin-top:8px">같은 부품을 여러 번 찍으면 수량이 늘어납니다. 스캔 전에 한/영 키로 영문 상태를 확인하세요.</div>
     </div>
@@ -382,9 +383,10 @@ function newProductModal(code){
       };
     });
 }
-function pickProduct(title,info){
+function pickProduct(title,info,opt){
   return modal('<h3>'+esc(title)+'</h3><div class="hint">'+info+'</div>'+
     '<input type="text" id="pp_q" placeholder="제품번호 또는 제품명 검색" autocomplete="off" style="margin-top:8px"><div class="plist" id="pp_list"></div>'+
+    (opt&&opt.noReg?'<label style="color:inherit;font-size:14px"><input type="checkbox" id="pp_noreg"'+(opt.defNoReg?' checked':'')+'> <b>바코드로 등록하지 않고 이번 출고만 기록</b> (검색어를 입력한 경우)</label>':'')+
     '<div class="row"><button id="pp_new">새 제품 추가</button><button id="pp_no">취소</button></div>',(el,done)=>{
       const q=el.querySelector('#pp_q'), list=el.querySelector('#pp_list');
       const draw=()=>{
@@ -393,9 +395,10 @@ function pickProduct(title,info){
         list.innerHTML=items.map(p=>'<button type="button" data-c="'+esc(p.code)+'"><b class="mono">'+esc(p.code)+'</b> '+esc(p.name)+' <small>· '+esc(p.unit)+(p.unit==='PAC'?' ('+p.pack+'PC)':'')+'</small></button>').join('')||'<div class="hint" style="padding:8px">검색 결과가 없습니다.</div>';
       };
       q.oninput=draw; draw(); q.focus();
-      q.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const b=list.querySelector('button'); if(b) done(b.dataset.c); } if(e.key==='ArrowDown'){ const b=list.querySelector('button'); if(b){ e.preventDefault(); b.focus(); } } };
-      list.onclick=e=>{ const b=e.target.closest('button'); if(b) done(b.dataset.c); };
-      el.querySelector('#pp_new').onclick=async()=>{ const c=await newProductModal(); if(c) done(c); };
+      const fin=c=>{ const nr=el.querySelector('#pp_noreg'); pickProduct.noReg=!!(nr&&nr.checked); done(c); };
+      q.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const b=list.querySelector('button'); if(b) fin(b.dataset.c); } if(e.key==='ArrowDown'){ const b=list.querySelector('button'); if(b){ e.preventDefault(); b.focus(); } } };
+      list.onclick=e=>{ const b=e.target.closest('button'); if(b) fin(b.dataset.c); };
+      el.querySelector('#pp_new').onclick=async()=>{ const c=await newProductModal(); if(c) fin(c); };
       el.querySelector('#pp_no').onclick=()=>done(null);
     });
 }
@@ -503,10 +506,15 @@ async function onShipScan(raw){
   if(!p) return;
   let reg=S.barcodes.find(b=>b.key===p.key);
   if(!reg){
-    const code=await pickProduct('등록되지 않은 바코드','<span class="tag">'+p.type+'</span><span class="mono">'+esc(p.key)+'</span><br>어떤 제품인지 선택하면 다음부터 자동으로 인식합니다.');
+    const looksWord=/^[A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ ]+$/.test(p.key);
+    const code=await pickProduct('등록되지 않은 바코드','<span class="tag">'+p.type+'</span><span class="mono">'+esc(p.key)+'</span><br>어떤 제품인지 선택하면 다음부터 자동으로 인식합니다.',{noReg:true,defNoReg:looksWord});
     if(!code){ setResult('warn','등록하지 않아 출고하지 않았습니다.',esc(p.key)); beep(false); return; }
+    if(pickProduct.noReg){ return shipFor({type:'MANUAL',key:'',raw:txt},{code}); }
     reg={key:p.key,type:p.type,code}; S.barcodes.push(reg); save();
   }
+  return shipFor(p,reg);
+}
+async function shipFor(p,reg){
   const prod=S.products[reg.code];
   if(!prod){ setResult('err','제품 정보를 찾을 수 없습니다: '+esc(reg.code)); beep(false); return; }
   const mode=p.type==='2D'?(prod.track||'N'):'N';
@@ -1130,7 +1138,7 @@ function openReg(p){
   if($('rg_del')) $('rg_del').onclick=()=>{ S.barcodes=S.barcodes.filter(b=>b.key!==p.key); save(); renderParts(); toast('연결을 해제했습니다'); closeReg(); };
   $('rg_pick').onclick=async()=>{
     const code=await pickProduct('제품 선택','<span class="tag">'+p.type+'</span><span class="mono">'+esc(p.key)+'</span>');
-    if(!code) return;
+    if(!code) return; pickProduct.noReg=false;
     if(reg) reg.code=code; else S.barcodes.push({key:p.key,type:p.type,code});
     save(); renderParts(); toast('연결했습니다: '+S.products[code].name); closeReg();
   };
@@ -1196,6 +1204,13 @@ $('regScan').addEventListener('keydown',e=>{
 $('techSel').innerHTML='<option value="">출고자 선택…</option>'+TECHS.map(t=>'<option value="'+t.code+'">'+esc(t.name)+' ('+t.code+')</option>').join('');
 $('techSel').onchange=e=>{ const t=TECHS.find(x=>x.code===e.target.value); if(t){ setTech(t); } else { curTech=null; renderBar(); } focusMain(); };
 $('btnTechOff').onclick=()=>{ curTech=null; renderBar(); focusMain(); };
+$('btnSearchShip').onclick=async()=>{
+  if(!curTech){ setResult('err','출고자를 먼저 선택하세요.','출고자 QR을 스캔하거나 위 목록에서 선택하세요.'); beep(false); focusMain(); return; }
+  touch();
+  const code=await pickProduct('부품 검색해서 출고','제품번호 또는 제품명으로 검색하세요.');
+  if(code){ pickProduct.noReg=false; touch(); await shipFor({type:'MANUAL',key:'',raw:''},{code}); }
+  focusMain();
+};
 $('btnUndo').onclick=()=>{
   const ls=lastScan, e=ls&&S.log.find(x=>x.id===ls.id);
   if(!e||e.exported){ toast('취소할 스캔이 없습니다'); focusMain(); return; }
