@@ -42,7 +42,7 @@ const CPATH=(DIR?DIR+'/':'')+'confirm.json';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/'+CPATH.split('/').map(encodeURIComponent).join('/');
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}}, lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
 let D=[], C={}, token=lsGet('ship_view_token'), who=lsGet('ship_view_name');
-const ymd=s=>{const d=new Date(s);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const ymd=s=>{const d=new Date(s);return isNaN(d)?'':String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')};
 const ts=s=>s?Date.parse(s)||0:0;
 function eff(e){const c=C[e.id];const pt=ts(e.okTs)||ts(e.okAt);
  if(c&&ts(c.at)>=pt) return {ok:!!c.ok,at:c.at,by:c.by||''};

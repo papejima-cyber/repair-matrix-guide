@@ -767,7 +767,7 @@ async function patchWorkbook(z,sheetPath,specs,startRow,updates){
 function okText(evs){
   if(!evs.length||!evs.every(e=>e.ok)) return '';
   const last=evs.map(e=>e.okAt).filter(Boolean).sort().pop(), by=evs.map(e=>e.okBy).filter(Boolean).pop();
-  return '확인'+(by?' '+by:'')+(last?' - '+localDate(new Date(last)):'');
+  return '확인'+(by?' '+by:'')+(last?' - '+p2(new Date(last).getMonth()+1)+'/'+p2(new Date(last).getDate()):'');
 }
 function rowSpecs(groups){
   return groups.map(g=>{
