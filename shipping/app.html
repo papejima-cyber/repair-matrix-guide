@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>출고 관리</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--text:#18222e;--sub:#667385;--pri:#1f6feb;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px 16px 60px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:19px;margin:0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{padding:8px 16px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:15px;cursor:pointer}
+nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+#admBox{margin-left:auto}
+#bkstat{font-size:12px;color:var(--sub)}
+#bkstat.warn{color:var(--bad);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--sub);font-size:13px}
+button{font-size:14px;padding:8px 13px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;color:var(--text)}
+button.primary{background:var(--pri);border-color:var(--pri);color:#fff}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input,select{font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text)}
+.mono{font-family:Consolas,monospace;word-break:break-all}
+#bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:10px;margin-bottom:12px;border:2px solid var(--bad);background:#fff1f1}
+#bar.on{border-color:var(--ok);background:#eefaf1}
+#barName{font-size:26px;font-weight:700}
+#barTimer{font-size:20px;font-family:Consolas,monospace;color:var(--sub)}
+#scan{width:100%;font-size:24px;padding:14px 16px;border:2px solid var(--pri);border-radius:8px;outline:none}
+#res{margin-top:10px;padding:12px 14px;border-radius:8px;font-size:17px;border:1px solid var(--line);background:#fafbfc;min-height:52px}
+#res.ok{background:#eefaf1;border-color:#9fd8ae}
+#res.err{background:#fff1f1;border-color:#f0a6ab;color:#8b1a22}
+#res.warn{background:#fff8e1;border-color:#f1d98a}
+#res small{display:block;color:var(--sub);font-size:13px;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--sub);font-size:12px;font-weight:600;white-space:nowrap}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.act{white-space:nowrap}
+td.act button{padding:3px 8px;font-size:12px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:var(--pri);margin-right:4px}
+.okrow{background:#f0faf2}.okrow td{color:#1f4d2b}
+tr.lg{cursor:default;user-select:none}
+input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+.tag.pac{background:#fff1cc;color:#8a5a00}.tag.ok{background:#dafbe1;color:var(--ok)}.tag.no{background:#ffe3e3;color:var(--bad)}
+.ov{position:fixed;inset:0;background:rgba(15,25,40,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+.mbox{background:#fff;border-radius:12px;padding:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+.mbox h3{margin:0 0 8px;font-size:18px}
+.mbox input[type=text],.mbox input[type=number],.mbox input[type=datetime-local],.mbox select{width:100%}
+.mbox label{display:block;font-size:13px;color:var(--sub);margin-top:8px}
+.plist{border:1px solid var(--line);border-radius:6px;margin:8px 0;max-height:260px;overflow:auto}
+.plist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 10px}
+.plist button:hover,.plist button:focus{background:#e8f0fe}
+.plist small{color:var(--sub)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18222e;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw}
+#toast.show{opacity:.95}
+.bad{color:var(--bad)}.sub{color:var(--sub)}
+details summary{cursor:pointer;color:var(--pri)}
+.big{font-size:20px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>출고 관리</h1>
+    <nav id="nav">
+      <button data-t="ship" class="on">출고</button>
+      <button data-t="log">기록</button>
+      <button data-t="stock">재고</button>
+      <button data-t="parts">부품·제품</button>
+    </nav>
+    <span id="admBox" class="row" style="gap:6px"><span id="admTag" class="tag no">관리자 잠김</span><button id="btnLock" class="hidden">잠그기</button></span>
+    <span id="bkstat"></span>
+  </header>
+
+  <!-- 출고 -->
+  <section id="tab-ship">
+    <div id="bar">
+      <div><div class="hint">현재 출고자</div><div id="barName">출고자 없음</div></div>
+      <div id="barTimer"></div>
+      <select id="techSel"></select>
+      <button id="btnTechOff">출고자 해제</button>
+      <span class="hint" style="flex:1;min-width:200px">출고자 QR을 스캔하면 바뀝니다. 새 출고자를 찍거나 마지막 입력 후 3분이 지나면 해제됩니다.</span>
+    </div>
+    <div class="card">
+      <input id="scan" type="text" autocomplete="off" placeholder="여기에 부품 바코드를 스캔하세요">
+      <div id="res"><span class="sub">스캔 결과가 여기에 표시됩니다.</span></div>
+      <div class="hint" style="margin-top:8px">같은 부품을 여러 번 찍으면 수량이 늘어납니다. 스캔 전에 한/영 키로 영문 상태를 확인하세요.</div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <b>오늘 출고 내역</b>
+        <span class="row"><button id="btnUndo">마지막 스캔 취소</button></span>
+      </div>
+      <div style="overflow-x:auto"><table><thead><tr><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th><th>엑셀</th><th></th></tr></thead><tbody id="todayBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><b>엑셀 양식에 추가</b><div class="hint" id="exInfo"></div></div>
+        <button id="btnExport" class="primary">엑셀 양식에 추가하기</button>
+      </div>
+      <input id="fileTpl" type="file" accept=".xlsx" class="hidden">
+    </div>
+  </section>
+
+  <!-- 기록 -->
+  <section id="tab-log" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label class="hint">시작일 <input id="lgFrom" type="date"></label>
+        <label class="hint">종료일 <input id="lgTo" type="date"></label>
+        <label class="hint">출고자 <select id="lgTech"></select></label>
+        <input id="lgQ" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:220px">
+        <label class="hint">확인 <select id="lgOk"><option value="">전체</option><option value="n">미확인</option><option value="y">확인됨</option></select></label>
+        <button id="btnLogXlsx">기록 엑셀로 저장</button>
+        <button id="btnRevert">마지막 엑셀 반영 취소</button>
+        <button id="btnOkAll">표시된 항목 모두 확인</button>
+        <button id="btnWeb" class="primary">웹에 게시</button>
+      </div>
+      <div class="hint" id="lgSum" style="margin-bottom:6px"></div>
+      <div style="overflow-x:auto"><div class="hint" style="margin-bottom:6px">행을 <b>더블 클릭</b>하거나 체크하면 확인 처리됩니다. 확인 내용은 「웹에 게시」를 눌러야 웹에 반영됩니다. <span id="pubInfo"></span></div><table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>단위</th><th>PC 환산</th><th>배치번호</th><th>SN</th><th>엑셀</th><th></th></tr></thead><tbody id="lgBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 재고 -->
+  <section id="tab-stock" class="hidden">
+    <div class="card">
+      <div id="stInfo" style="margin-bottom:10px"></div>
+      <div class="row">
+        <button id="btnBase" class="primary">재고조사 파일 불러오기</button>
+        <button id="btnIn">입고 파일 불러오기</button>
+        <button id="btnStockXlsx">현재 재고 엑셀로 저장</button>
+        <input id="fileStock" type="file" accept=".xlsx,.csv" class="hidden">
+      </div>
+      <div class="hint" style="margin-top:8px">재고 파일은 열 이름이 <b>Material(제품번호)·Serial no.(SN)·Batch(배치)·Quantity(수량)</b> 형태이면 됩니다. 수량은 낱개(PC) 기준입니다. 재고조사 파일을 불러오기 전까지는 재고 부족 차단이 꺼져 있습니다.</div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px"><input id="stQ" type="text" placeholder="제품번호·제품명 검색" style="min-width:240px"><label class="hint"><input id="stOnly" type="checkbox" checked> 재고 있는 제품만</label></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>제품번호</th><th>제품명</th><th>단위</th><th>현재 재고</th><th>기준</th><th>세부</th></tr></thead><tbody id="stBody"></tbody></table></div>
+    </div>
+    <div class="card"><b>입고 내역</b><div style="overflow-x:auto"><table><thead><tr><th>일시</th><th>파일</th><th>행 수</th><th>합계</th><th></th></tr></thead><tbody id="inBody"></tbody></table></div></div>
+  </section>
+
+  <!-- 부품·제품 -->
+  <section id="tab-parts" class="hidden">
+    <div class="card">
+      <b>바코드 등록</b>
+      <input id="regScan" type="text" autocomplete="off" placeholder="등록할 부품 바코드를 스캔하세요" style="width:100%;font-size:20px;margin-top:8px">
+      <div id="regPanel" class="hidden" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <div><b>제품 목록</b> <span class="hint" id="pcount"></span></div>
+        <span class="row"><input id="pq" type="text" placeholder="제품번호·제품명 검색" style="min-width:220px"><button id="btnAddProd">새 제품 추가</button></span>
+      </div>
+      <div style="overflow-x:auto;max-height:420px"><table><thead><tr><th>제품번호</th><th>제품명</th><th>단위</th><th>1 PAC당 PC</th><th>재고 기준</th><th>바코드</th><th></th></tr></thead><tbody id="pBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>등록된 바코드</b><input id="bq" type="text" placeholder="검색" style="min-width:200px"></div>
+      <div style="overflow-x:auto;max-height:360px"><table><thead><tr><th>유형</th><th>바코드(키)</th><th>제품번호</th><th>제품명</th><th></th></tr></thead><tbody id="bBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <b>백업 / 복원</b>
+      <div class="hint" style="margin:4px 0 8px">이 프로그램의 모든 데이터(부품, 출고 기록, 재고)는 이 PC의 브라우저에 저장됩니다. 하루 한 번 이상 백업 파일을 받아 두세요.</div>
+      <div class="row">
+        <button id="btnBackup" class="primary">전체 백업 받기 (JSON)</button>
+        <button id="btnRestore">백업 복원</button>
+        <button id="btnLegacy">예전 부품 등록 백업 불러오기</button>
+        <button id="btnPw">관리자 비밀번호 변경</button>
+        <input id="fileBk" type="file" accept=".json" class="hidden">
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ======================= 상수·내장 데이터 ======================= */
+const TECHS=[{"name":"김주성","code":"KR71"},{"name":"이관영","code":"KR72"},{"name":"이충섭","code":"KR73"},{"name":"조용준","code":"KR74"},{"name":"최원기","code":"KR75"},{"name":"백성우","code":"KR76"},{"name":"김성규","code":"KR77"},{"name":"석기태","code":"KR78"},{"name":"유지문","code":"KR79"},{"name":"김지웅","code":"KR80"},{"name":"조재승","code":"KR81"},{"name":"정현곤","code":"KR82"}];
+const CATALOG=[{"code":"3451059A","name":"MAINS SWITCH","unit":"PC","track":"N"},{"code":"34511571","name":"MANOMETER 0-2,5 BAR","unit":"PC","track":"N"},{"code":"34514260","name":"TOUCH SCREEN FOR LCD+","unit":"PC","track":"N"},{"code":"3451428A","name":"FRONT PANEL BOARD (FPB)+","unit":"PC","track":"N"},{"code":"3451429A","name":"OSD BOARD+","unit":"PC","track":"N"},{"code":"3451432D","name":"HEPARIN PUMP COMPACT","unit":"PC","track":"N"},{"code":"3451460A","name":"TOUCH CONTROLLER BOARD, VERSION 3","unit":"PC","track":"N"},{"code":"3451461B","name":"SUPERVISOR BOARD, VERSION 3","unit":"PC","track":"N"},{"code":"3451463B","name":"TFT DISPLAY 15\"","unit":"PC","track":"N"},{"code":"3451491B","name":"FRONT PANEL COMPLETE WITH MEMBRANE","unit":"PC","track":"N"},{"code":"3451614B","name":"TEMPERATURE SENSOR","unit":"PC","track":"N"},{"code":"3451615A","name":"MEMBRANE FOR BALANCE CHAMBER","unit":"PC","track":"N"},{"code":"3451662A","name":"ISOLATING TRANSFORMER","unit":"PC","track":"N"},{"code":"34516654","name":"MEMBRANE POSITION SENSOR BOARD","unit":"PC","track":"N"},{"code":"34516689","name":"ROLLER FOR BLOOD PUMP 8X12","unit":"PC","track":"N"},{"code":"3451669D","name":"COVER FOR BLOOD PUMP","unit":"PC","track":"N"},{"code":"3451711D","name":"BLOOD PUMP WITHOUT ROLLER","unit":"PC","track":"N"},{"code":"34517847","name":"GLASS TOUCH SCREEN","unit":"PC","track":"N"},{"code":"3451921C","name":"CONTROLLER BOARD II","unit":"PC","track":"N"},{"code":"3451927A","name":"PUMP COVER WITH TUBING SPACERS VERSION 3","unit":"PC","track":"N"},{"code":"34519424","name":"POWER BOARD 1","unit":"PC","track":"N"},{"code":"34519432","name":"POWER BOARD 2","unit":"PC","track":"N"},{"code":"34519580","name":"HEATER ELEMENT 240 V / 1800 W","unit":"PC","track":"N"},{"code":"3456005E","name":"SAD WITH RED DETECTOR, VERSION 4","unit":"PC","track":"B"},{"code":"3456020B","name":"HEATER 240V / 2X900W","unit":"PC","track":"N"},{"code":"34560319","name":"GEAR PUMP WITH MAGNET (MICROPUMP V2)","unit":"PC","track":"N"},{"code":"34560459","name":"LEVEL SENSOR COMPLETE","unit":"PC","track":"N"},{"code":"34560505","name":"MOTHERBOARD GX1 CRT","unit":"PC","track":"N"},{"code":"34560572","name":"BELL JOINT FOR PISTON PUMP","unit":"PC","track":"N"},{"code":"34560602","name":"PUMP BODY","unit":"PC","track":"N"},{"code":"34560610","name":"MOTHERBOARD LX 800","unit":"PC","track":"N"},{"code":"34560718","name":"MOTOR FOR GEAR PUMP","unit":"PC","track":"N"},{"code":"34560734","name":"ANALOG BOARD","unit":"PC","track":"N"},{"code":"3456074B","name":"DIGITAL BOARD, VERSION 4","unit":"PC","track":"N"},{"code":"34560750","name":"POWER BOARD (MOTORS)","unit":"PC","track":"N"},{"code":"3456079A","name":"BLOOD PUMP WITHOUT ROLLER","unit":"PC","track":"N"},{"code":"3456083B","name":"VALVE BLOCK LEVEL REGULATION (DP)","unit":"PC","track":"N"},{"code":"34560866","name":"HDF ONLINE BOARD","unit":"PC","track":"N"},{"code":"3456088A","name":"Compact Flash Card, 1 GB","unit":"PC","track":"N"},{"code":"34560920","name":"SUCTION COUPLING","unit":"PC","track":"N"},{"code":"34560939","name":"SUCTION NIPPLE","unit":"PC","track":"N"},{"code":"3456102A","name":"CONDUCTIVITY SENSOR (BIC) - VERSION 2","unit":"PC","track":"N"},{"code":"3456124A","name":"PRESSURE SENSOR","unit":"PC","track":"N"},{"code":"34561285","name":"MEMBRANE","unit":"PC","track":"N"},{"code":"34561358","name":"DIRECTION OF ROTATION BOARD (BLOOD PUMP)","unit":"PC","track":"N"},{"code":"34561471","name":"BELL JOINT FOR HALL SENSOR","unit":"PC","track":"N"},{"code":"34561676","name":"FRONT DOOR HDF ONLINE (EVO)","unit":"PC","track":"N"},{"code":"3456168B","name":"PRESSURE REDUCER VALVE (DMV)","unit":"PC","track":"N"},{"code":"34561692","name":"BLOOD LEAK DETECTOR V4","unit":"PC","track":"N"},{"code":"34561722","name":"PRESS. CONTR. 1.3 BAR (RVFPA,RVFPE)","unit":"PC","track":"N"},{"code":"34561749","name":"SILICONE TUBING 8X3,2 / HIGH TEMP,RED","unit":"M","track":"N"},{"code":"34561765","name":"DF DISTRIBUTION MANIFOLD V4","unit":"PC","track":"N"},{"code":"34561820","name":"SERVO MOTOR","unit":"PC","track":"N"},{"code":"34561838","name":"BOARD DISINF. VALVE","unit":"PC","track":"N"},{"code":"34561846","name":"RINSING BRIDGE, HOUSING","unit":"PC","track":"N"},{"code":"34561919","name":"GEAR PUMP EP(FROM 203659/300767)","unit":"PC","track":"N"},{"code":"34561927","name":"GEAR PUMP FPE(FROM 203659/300767)","unit":"PC","track":"N"},{"code":"34561935","name":"GEAR PUMP FPA(FROM 203659/300767)","unit":"PC","track":"N"},{"code":"34561986","name":"HOUSING VALVE LID","unit":"PC","track":"N"},{"code":"34562010","name":"PLASTIC HOLDER","unit":"PC","track":"N"},{"code":"34562141","name":"DIGITAL BOARD VERSION 5","unit":"PC","track":"N"},{"code":"34562150","name":"POWER BOARD (VALVES)","unit":"PC","track":"N"},{"code":"34562168","name":"BASIC BOARD","unit":"PC","track":"N"},{"code":"34562176","name":"FRONT PANEL BOARD (FROM 219320/304481)","unit":"PC","track":"N"},{"code":"34562184","name":"BACKLIGHT INVERTER BOARD","unit":"PC","track":"N"},{"code":"34562217","name":"ADAPTER DDE","unit":"PC","track":"N"},{"code":"34562236","name":"FRONT TRAY","unit":"PC","track":"B"},{"code":"34562279","name":"TUBING CONNECTOR WATER OUTLET","unit":"PC","track":"N"},{"code":"34562282","name":"FRONT PANEL BOARD (FPB INCL. BIB)","unit":"PC","track":"B"},{"code":"34562287","name":"FKM TUBING 1.4 x 1.5","unit":"M","track":"B"},{"code":"34562297","name":"SERV.KIT IV - MON.CABLE BSW","unit":"PC","track":"B"},{"code":"34562301","name":"BSW MOTHERBOARD","unit":"PC","track":"B"},{"code":"34562302","name":"MSATA MINI CARD 1 GB","unit":"PC","track":"B"},{"code":"34562303","name":"LLD-III-V5","unit":"PC","track":"B"},{"code":"34562310","name":"RETROFIT KIT GEAR PUMP","unit":"PC","track":"B"},{"code":"34562318","name":"ROLLER FOR BLOOD PUMP","unit":"PC","track":"B"},{"code":"34562330","name":"GEAR PUMP FPA","unit":"PC","track":"B"},{"code":"34562331","name":"GEAR PUMP FPE","unit":"PC","track":"B"},{"code":"34562332","name":"GEAR PUMP EP","unit":"PC","track":"B"},{"code":"34562337","name":"POWER SUPPLY SMPS-MC3","unit":"PC","track":"B"},{"code":"34562379","name":"POWER SUPPLY SMPS-MC3 A","unit":"PC","track":"B"},{"code":"34562380","name":"PCB RELAY A","unit":"PC","track":"B"},{"code":"3456517C","name":"PVC TUBING 10X3 (3M), RED","unit":"PC","track":"N"},{"code":"3456518A","name":"PVC TUBING 10X3 (3M) BLACK","unit":"PC","track":"N"},{"code":"3457034A","name":"PRESSURE SPRING D 4,6X14 MM","unit":"PC","track":"N"},{"code":"3457035A","name":"QUADRING INCL. SEAL","unit":"PC","track":"N"},{"code":"34570373","name":"PLUG (LONG) TSBIC","unit":"PC","track":"N"},{"code":"34570381","name":"PLUG (SHORT) TSD/TSDS/TSE","unit":"PC","track":"N"},{"code":"34570457","name":"O RING 5,0X1,6 MM","unit":"PC","track":"N"},{"code":"34570519","name":"SINGLE HOLDER, BIG","unit":"PC","track":"N"},{"code":"34570594","name":"O RING 9,2X2,7 MM","unit":"PC","track":"N"},{"code":"34570667","name":"CLAMP","unit":"PC","track":"N"},{"code":"34570845","name":"MANOMETER CONNECTION, BLUE","unit":"PC","track":"N"},{"code":"34570853","name":"MANOMETER CONNECTION, RED","unit":"PC","track":"N"},{"code":"34570888","name":"CENTRE DISK","unit":"PC","track":"N"},{"code":"3461013B","name":"TFT DISPLAY","unit":"PC","track":"N"},{"code":"3461066","name":"POWER CORD (SCHUKO)","unit":"PC","track":"N"},{"code":"3461076","name":"SWITCH MODE POWER SUPPLY-MC2","unit":"PC","track":"B"},{"code":"34771050","name":"PRESSURE SPRING (500 MM HG)","unit":"PC","track":"N"},{"code":"34771158","name":"SEAL","unit":"PC","track":"N"},{"code":"497","name":"CLOSURE CAP SOL-CART B 1000 PCS","unit":"PC","track":"N"},{"code":"7102226","name":"OPTION ABPM DIALOG+ SW9.XX","unit":"PC","track":"S"},{"code":"7102230","name":"OPTION NEXADIA BSL SW9.XX","unit":"PC","track":"S"},{"code":"7102233","name":"OPTION ADIMEA SW9.XX","unit":"PC","track":"S"},{"code":"7102771","name":"ABPM CUFF, MEDIUM, LATEX FREE (M)","unit":"PC","track":"B"},{"code":"7102867","name":"SAMPLE PORT ROW","unit":"PC","track":"N"},{"code":"7102872","name":"MONITOR MINI-SHELF","unit":"PC","track":"N"},{"code":"7105170","name":"OPTION BIC HOLDER DIALOG+","unit":"PC","track":"S"},{"code":"7105171","name":"OPTION BIC HOLDER DIALOG+ VER 3 SW9.XX","unit":"PC","track":"S"},{"code":"7105230","name":"OPTION CARD READER","unit":"PC","track":"S"},{"code":"7105232","name":"PATIENT THERAPY CARD","unit":"PC","track":"B"},{"code":"7105324","name":"BIOLOGIC RR COMFORT F. CARD READER","unit":"PC","track":"S"},{"code":"710723F","name":"CONNECTION CABLE SECA 2,5M 9P-BSL","unit":"PC","track":"N"},{"code":"7107600","name":"NEXADIA IDENTIFICATION CARD (B. BRAUN)","unit":"PC","track":"N"},{"code":"7107605S","name":"BedSideLink full Set Euro","unit":"PC","track":"S"},{"code":"710760A","name":"CHIP CARD PROGRAMMER (HW ONLY)","unit":"PC","track":"N"},{"code":"7190409","name":"KT / V-UV BOARD","unit":"PC","track":"N"},{"code":"7700911","name":"REFERENCE SOLUTION (RED)","unit":"PC","track":"N"},{"code":"7701713","name":"CALIBRATION WEIGHT (10 KG)","unit":"PC","track":"N"},{"code":"7701756","name":"EXTRACTION TOOL SET","unit":"PC","track":"N"},{"code":"7701942","name":"DIAPACT INTERFACE CABLE","unit":"PC","track":"N"},{"code":"770203A","name":"FIVE-FOLD STOPCOCK INCL. TUBINGS","unit":"PC","track":"N"},{"code":"7702493","name":"TEMPLATE 1,4 / 1,5 MM","unit":"PC","track":"N"},{"code":"7703090","name":"EXPANSION CHAMBER 500 ML","unit":"PC","track":"N"},{"code":"7703805","name":"MALE TO MALE CONNECTOR","unit":"PC","track":"N"},{"code":"7704116","name":"HCT SENSOR TEST STICK","unit":"PC","track":"N"},{"code":"770824","name":"SOFTWARE 8.24","unit":"PC","track":"N"},{"code":"770828","name":"SOFTWARE 8.28","unit":"PC","track":"N"},{"code":"770912A","name":"SOFTWARE 9.12","unit":"PC","track":"N"},{"code":"770918","name":"SOFTWARE 9.18","unit":"PC","track":"N"},{"code":"77091E","name":"SOFTWARE 9.1E","unit":"PC","track":"B"}];
+const PAC={"34570845":5,"34570853":5,"3451615A":2,"34570594":10,"3457035A":2,"34570381":10,"34570373":10,"34570888":5,"34771050":10,"3457034A":5,"34561986":2,"34570457":10};
+const SEED=[{"key":"41041053I6","type":"1D","code":"3456517C","track":null},{"key":"41040519I6","type":"1D","code":"3456518A","track":null},{"key":"04039239040859","type":"2D","code":"7102771","track":"B"},{"key":"97070765F4","type":"1D","code":"34562303","track":null},{"key":"04046964079344","type":"2D","code":"3457035A","track":"N"},{"key":"97062537A4","type":"1D","code":"7703805","track":null},{"key":"97006985I0","type":"1D","code":"7700911","track":null},{"key":"04046955742813","type":"2D","code":"34562310","track":"B"},{"key":"04046963942823","type":"2D","code":"3456005E","track":"B"},{"key":"97085944C5","type":"1D","code":"3451059A","track":null},{"key":"04046963350765","type":"2D","code":"34570667","track":"N"},{"key":"04046955705436","type":"2D","code":"34562297","track":"B"},{"key":"41027649D6","type":"1D","code":"3451615A","track":null},{"key":"04046955705481","type":"2D","code":"34562302","track":"B"},{"key":"04046964175411","type":"2D","code":"34570845","track":"N"},{"key":"04046964175190","type":"2D","code":"34570853","track":"N"},{"key":"41017319A6","type":"1D","code":"34562217","track":null},{"key":"41040459I6","type":"1D","code":"34560734","track":null},{"key":"97076576I4","type":"1D","code":"34560734","track":null},{"key":"5577685106","type":"1D","code":"34562184","track":null},{"key":"5540205041","type":"1D","code":"34561471","track":null},{"key":"5559374024","type":"1D","code":"34560572","track":null},{"key":"41035422G6","type":"1D","code":"34561692","track":null},{"key":"04046964079139","type":"2D","code":"34570594","track":"N"},{"key":"04046964079092","type":"2D","code":"34570457","track":"N"},{"key":"41040601I6","type":"1D","code":"34562282","track":null},{"key":"5588031038","type":"1D","code":"34562168","track":null},{"key":"5557502113","type":"1D","code":"3451921C","track":null},{"key":"5575215066","type":"1D","code":"3451428A","track":null},{"key":"96995368L9","type":"1D","code":"34562176","track":null},{"key":"5584493097","type":"1D","code":"3451461B","track":null},{"key":"96974009F8","type":"1D","code":"3461013B","track":null},{"key":"04046955705474","type":"2D","code":"34562301","track":"B"},{"key":"04046963691790","type":"2D","code":"34560920","track":"N"},{"key":"04046963691783","type":"2D","code":"34560939","track":"N"},{"key":"41002179H5","type":"1D","code":"3456168B","track":null},{"key":"04046961023432","type":"2D","code":"34562379","track":"B"},{"key":"97068487E4","type":"1D","code":"34560610","track":null},{"key":"04039239005568","type":"2D","code":"34771050","track":"N"},{"key":"04046964511523","type":"2D","code":"34570888","track":"N"},{"key":"96980597A9","type":"1D","code":"3451429A","track":null},{"key":"5572401016","type":"1D","code":"3451460A","track":null},{"key":"04039239068181","type":"2D","code":"3451614B","track":"N"},{"key":"04046964506543","type":"2D","code":"34562010","track":"N"},{"key":"97046338B3","type":"1D","code":"3456088A","track":null},{"key":"96995346L9","type":"1D","code":"3456102A","track":null},{"key":"96994132K9","type":"1D","code":"34562141","track":null},{"key":"5575951076","type":"1D","code":"3456074B","track":null},{"key":"04046955605187","type":"2D","code":"34562287","track":"B"},{"key":"97030495B2","type":"1D","code":"34562236","track":null},{"key":"5577153096","type":"1D","code":"34561358","track":null},{"key":"5575012056","type":"1D","code":"34560866","track":null},{"key":"5550348112","type":"1D","code":"34560750","track":null},{"key":"04046955849789","type":"2D","code":"34562337","track":"B"},{"key":"04046955196425","type":"2D","code":"3461076","track":"B"},{"key":"5543645111","type":"1D","code":"34514260","track":null},{"key":"5535634070","type":"1D","code":"3451463B","track":null},{"key":"41023758C6","type":"1D","code":"34511571","track":null},{"key":"41008765J5","type":"1D","code":"7704116","track":null},{"key":"41008263J5","type":"1D","code":"770203A","track":null},{"key":"41023189C6","type":"1D","code":"7701756","track":null},{"key":"41043342I6","type":"1D","code":"34560602","track":null},{"key":"97013372B1","type":"1D","code":"34561986","track":null},{"key":"04046963839963","type":"2D","code":"3457034A","track":"N"},{"key":"5585558117","type":"1D","code":"3457034A","track":null},{"key":"04046963955816","type":"2D","code":"3456124A","track":"N"},{"key":"5588609048","type":"1D","code":"34561722","track":null},{"key":"41031321F6","type":"1D","code":"3456083B","track":null},{"key":"97051904E3","type":"1D","code":"3461066","track":null},{"key":"04046955817191","type":"2D","code":"34562332","track":"B"},{"key":"04046955817184","type":"2D","code":"34562331","track":"B"},{"key":"04046955817177","type":"2D","code":"34562330","track":"B"},{"key":"97036817G2","type":"1D","code":"34561935","track":null},{"key":"97058493J3","type":"1D","code":"34561927","track":null},{"key":"97029573B2","type":"1D","code":"34561919","track":null},{"key":"04046955772667","type":"2D","code":"34562318","track":"B"},{"key":"04046955845446","type":"2D","code":"7107605S","track":"S"},{"key":"04046963686734","type":"2D","code":"7102230","track":"S"},{"key":"04046963686680","type":"2D","code":"7102226","track":"S"},{"key":"5557805113","type":"1D","code":"34561765","track":null},{"key":"1098238028C2","type":"1D","code":"7102872","track":null},{"key":"96989924H9","type":"1D","code":"3456020B","track":null},{"key":"5558560014","type":"1D","code":"7190409","track":null},{"key":"5560305034","type":"1D","code":"34561846","track":null},{"key":"5557610113","type":"1D","code":"34561820","track":null},{"key":"5573598036","type":"1D","code":"3451432D","track":null},{"key":"5547754062","type":"1D","code":"34560505","track":null},{"key":"04046963646820","type":"2D","code":"34560718","track":"N"},{"key":"5576320086","type":"1D","code":"3456079A","track":null},{"key":"04046963686789","type":"2D","code":"7102233","track":"S"},{"key":"105522537107","type":"1D","code":"34517847","track":null},{"key":"04046955239092","type":"2D","code":"34562279","track":"N"},{"key":"04039239079248","type":"2D","code":"7107600","track":"N"},{"key":"04046961023524","type":"2D","code":"34562380","track":"B"}];
+const TIMEOUT=180000;
+
+/* ======================= 공통 유틸 ======================= */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ncode=v=>String(v==null?'':v).trim().toUpperCase();
+function nk(v){
+  if(v==null) return '';
+  let s=String(v).trim().toUpperCase().replace(/\s+/g,'');
+  if(/^\d+E\d+$/.test(s)){ const n=Number(s); if(isFinite(n)) s=String(n); }
+  if(/^\d+$/.test(s)) s=s.replace(/^0+(?=\d)/,'');
+  return s;
+}
+const p2=n=>String(n).padStart(2,'0');
+function localDate(d){ d=d||new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+function localTime(iso){ const d=new Date(iso); return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()); }
+function stamp(){ const d=new Date(); return d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes()); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function toast(msg,ms){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'),ms||2000); }
+let actx=null;
+function beep(ok){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain(); o.connect(g); g.connect(actx.destination);
+    o.frequency.value=ok?1000:260; g.gain.value=.08; o.start(); o.stop(actx.currentTime+(ok?.08:.35));
+  }catch(e){}
+}
+function download(name,blobOrText,mime){
+  const blob=blobOrText instanceof Blob?blobOrText:new Blob([blobOrText],{type:mime||'application/octet-stream'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function safeName(n){ return n.replace(/[^\p{L}\p{N} ._-]/gu,''); }
+const fmtN=n=>{ n=Math.round(n*1000)/1000; return n.toLocaleString('ko-KR'); };
+
+/* ======================= 바코드 해석 ======================= */
+const H_CHO='rRseEfaqQtTdwWczxvg';
+const H_JUNG=['k','o','i','O','j','p','u','P','h','hk','ho','hl','y','n','nj','np','nl','b','m','ml','l'];
+const H_JONG=['','r','R','rt','s','sw','sg','e','f','fr','fa','fq','ft','fx','fv','fg','a','q','qt','t','T','d','w','c','z','x','v','g'];
+const H_JAMO={'ㄱ':'r','ㄲ':'R','ㄳ':'rt','ㄴ':'s','ㄵ':'sw','ㄶ':'sg','ㄷ':'e','ㄸ':'E','ㄹ':'f','ㄺ':'fr','ㄻ':'fa','ㄼ':'fq','ㄽ':'ft','ㄾ':'fx','ㄿ':'fv','ㅀ':'fg','ㅁ':'a','ㅂ':'q','ㅃ':'Q','ㅄ':'qt','ㅅ':'t','ㅆ':'T','ㅇ':'d','ㅈ':'w','ㅉ':'W','ㅊ':'c','ㅋ':'z','ㅌ':'x','ㅍ':'v','ㅎ':'g','ㅏ':'k','ㅐ':'o','ㅑ':'i','ㅒ':'O','ㅓ':'j','ㅔ':'p','ㅕ':'u','ㅖ':'P','ㅗ':'h','ㅘ':'hk','ㅙ':'ho','ㅚ':'hl','ㅛ':'y','ㅜ':'n','ㅝ':'nj','ㅞ':'np','ㅟ':'nl','ㅠ':'b','ㅡ':'m','ㅢ':'ml','ㅣ':'l'};
+function fixHangul(s){
+  if(!/[ㄱ-ㆎ가-힣]/.test(s)) return s;
+  let out='';
+  for(const ch of s){
+    const c=ch.charCodeAt(0);
+    if(c>=0xac00&&c<=0xd7a3){ const n=c-0xac00; out+=H_CHO[Math.floor(n/588)]+H_JUNG[Math.floor((n%588)/28)]+H_JONG[n%28]; }
+    else if(H_JAMO[ch]!==undefined) out+=H_JAMO[ch];
+    else out+=ch;
+  }
+  return out.toUpperCase();
+}
+function parseScan(raw){
+  const orig=(raw||'').trim();
+  const s=fixHangul(orig);
+  const converted=s!==orig;
+  if(!s) return null;
+  const t=s.replace(/[()]/g,'').replace(/[\u001dè]/g,'|');
+  if(/^01\d{14}/.test(t) && t.length>16){
+    const fixed={'01':14,'11':6,'13':6,'15':6,'17':6}, vari=['10','21','90','91','92','93','94','95','96','97','98','99'];
+    let i=0; const f={}; let ok=true;
+    while(i<t.length){
+      if(t[i]==='|'){i++;continue;}
+      const ai=t.substr(i,2); i+=2;
+      if(fixed[ai]){ f[ai]=t.substr(i,fixed[ai]); i+=fixed[ai]; }
+      else if(vari.includes(ai)){ let j=t.indexOf('|',i); if(j<0) j=t.length; f[ai]=t.slice(i,j); i=j; }
+      else { ok=false; break; }
+    }
+    if(ok && f['01']){
+      let sn=f['21']||'', batch=f['10']||'', guessed=false;
+      if(f['21'] && !f['10'] && !/\|/.test(t)){
+        const m=sn.match(/^(.+?)10([A-Za-z0-9]{10})(?:92.*)?$/);
+        if(m){ sn=m[1]; batch=m[2]; guessed=true; }
+      }
+      return {type:'2D', key:f['01'], sn, batch, raw:s, converted, guessed};
+    }
+  }
+  return {type:'1D', key:s, raw:s, converted};
+}
+
+/* ======================= 상태 ======================= */
+const KEY='ship_app_v1';
+let S=loadState();
+let curTech=null, lastAct=0, lastEventId=null, tab='ship';
+
+function defaultState(){
+  const products={};
+  for(const c of CATALOG){
+    const code=ncode(c.code), pk=PAC[code];
+    products[code]={code,name:c.name,unit:pk?'PAC':c.unit,pack:pk||1,track:c.track};
+  }
+  for(const code in PAC){ if(!products[code]) products[code]={code,name:code,unit:'PAC',pack:PAC[code],track:'N'}; }
+  const barcodes=[];
+  for(const b of SEED){
+    const code=ncode(b.code);
+    if(!products[code]) continue;
+    barcodes.push({key:b.key,type:b.type,code});
+    if(b.type==='2D' && b.track) products[code].track=b.track;
+  }
+  return {v:1,products,barcodes,log:[],stock:{baselineAt:null,baseFile:'',base:[],ins:[]},backupAt:null,dirty:false,lastExportId:null,admin:null};
+}
+function loadState(){
+  try{
+    const j=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(j&&j.products&&j.barcodes) return j;
+  }catch(e){}
+  return defaultState();
+}
+function save(){
+  S.dirty=true;
+  try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){ alert('저장에 실패했습니다. 브라우저 저장공간 설정을 확인하세요.'); }
+  renderBackupStat();
+}
+function renderBackupStat(){
+  const el=$('bkstat');
+  if(!S.backupAt){ el.textContent='아직 백업한 적 없음 — 부품·제품 탭에서 백업 받기'; el.className='warn'; return; }
+  const age=(Date.now()-new Date(S.backupAt))/3600000;
+  el.textContent='마지막 백업 '+new Date(S.backupAt).toLocaleString('ko-KR')+(S.dirty?' (이후 변경 있음)':'');
+  el.className=(S.dirty&&age>24)?'warn':'';
+}
+
+/* ======================= 재고 계산 ======================= */
+const pcOf=e=>e.pcQty!=null?e.pcQty:e.qty;
+function stockRows(code){
+  const st=S.stock, out=[];
+  if(!st.baselineAt) return out;
+  for(const r of st.base) if(r.code===code) out.push(r);
+  for(const i of st.ins) if(new Date(i.ts)>=new Date(st.baselineAt)) for(const r of i.rows) if(r.code===code) out.push(r);
+  return out;
+}
+function activeLog(code){
+  const t=S.stock.baselineAt?new Date(S.stock.baselineAt):null;
+  return S.log.filter(e=>e.code===code && (!t||new Date(e.ts)>=t));
+}
+function availFor(code,mode,batchN,snN){
+  const rows=stockRows(code), ev=activeLog(code);
+  let a=0;
+  if(mode==='S'){ a=rows.filter(r=>nk(r.sn)===snN).reduce((s,r)=>s+r.qty,0)-ev.filter(e=>nk(e.sn)===snN).reduce((s,e)=>s+pcOf(e),0); }
+  else if(mode==='B'){ a=rows.filter(r=>nk(r.batch)===batchN).reduce((s,r)=>s+r.qty,0)-ev.filter(e=>nk(e.batch)===batchN).reduce((s,e)=>s+pcOf(e),0); }
+  else { a=rows.reduce((s,r)=>s+r.qty,0)-ev.reduce((s,e)=>s+pcOf(e),0); }
+  return Math.round(a*1000)/1000;
+}
+function detailMap(code,mode){
+  const m=new Map(), rows=stockRows(code), ev=activeLog(code);
+  const kf=mode==='S'?(x=>nk(x.sn)):(x=>nk(x.batch));
+  for(const r of rows){ const k=kf(r); const o=m.get(k)||{label:(mode==='S'?r.sn:r.batch)||'(없음)',q:0}; o.q+=r.qty; m.set(k,o); }
+  for(const e of ev){ const k=kf(e); const o=m.get(k)||{label:(mode==='S'?e.sn:e.batch)||'(없음)',q:0}; o.q-=pcOf(e); m.set(k,o); }
+  return [...m.values()].map(o=>({label:o.label,q:Math.round(o.q*1000)/1000}));
+}
+
+/* ======================= 모달 ======================= */
+function focusMain(){ if(tab==='ship') $('scan').focus(); else if(tab==='parts' && $('regPanel').classList.contains('hidden')) $('regScan').focus(); }
+function modal(html,setup){
+  return new Promise(resolve=>{
+    const ov=document.createElement('div'); ov.className='ov'; ov.innerHTML='<div class="mbox">'+html+'</div>'; document.body.appendChild(ov);
+    const onKey=e=>{ if(e.key==='Escape'){ e.stopPropagation(); done(null); } };
+    const done=v=>{ ov.remove(); document.removeEventListener('keydown',onKey,true); resolve(v); setTimeout(focusMain,0); };
+    document.addEventListener('keydown',onKey,true);
+    setup(ov.firstChild,done);
+  });
+}
+function alertModal(title,html,cls){
+  return modal('<h3 class="'+(cls||'')+'">'+esc(title)+'</h3><div>'+html+'</div><div class="row" style="margin-top:14px"><button class="primary" data-ok>확인</button></div>',(el,done)=>{
+    const b=el.querySelector('[data-ok]'); b.onclick=()=>done(true); b.focus();
+  });
+}
+function confirmModal(title,html,okLabel){
+  return modal('<h3>'+esc(title)+'</h3><div>'+html+'</div><div class="row" style="margin-top:14px"><button class="primary" data-ok>'+esc(okLabel||'확인')+'</button><button data-no>취소</button></div>',(el,done)=>{
+    el.querySelector('[data-ok]').onclick=()=>done(true); el.querySelector('[data-no]').onclick=()=>done(false);
+    el.querySelector('[data-ok]').focus();
+  });
+}
+function prodOptions(sel){
+  return '';
+}
+function newProductModal(code){
+  return modal('<h3>새 제품 추가</h3>'+
+    '<label>제품번호<input type="text" id="np_code" value="'+esc(code||'')+'"></label>'+
+    '<label>제품명<input type="text" id="np_name"></label>'+
+    '<label>단위<select id="np_unit"><option value="PC">PC (개수)</option><option value="PAC">PAC (팩)</option><option value="M">M (미터)</option></select></label>'+
+    '<label>1 PAC당 PC 개수 (PAC일 때)<input type="number" id="np_pack" value="1" min="1"></label>'+
+    '<label>재고 기준 (2D 바코드)<select id="np_track"><option value="N">제품번호만</option><option value="B">배치넘버 기준</option><option value="S">SN 기준</option></select></label>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>추가</button><button data-no>취소</button></div>',(el,done)=>{
+      el.querySelector('#np_code').focus();
+      el.querySelector('[data-no]').onclick=()=>done(null);
+      el.querySelector('[data-ok]').onclick=()=>{
+        const c=ncode(el.querySelector('#np_code').value), n=el.querySelector('#np_name').value.trim();
+        if(!c||!n){ toast('제품번호와 제품명을 입력하세요'); return; }
+        if(S.products[c]){ toast('이미 있는 제품번호입니다'); return; }
+        const unit=el.querySelector('#np_unit').value, pk=Math.max(1,parseInt(el.querySelector('#np_pack').value)||1);
+        S.products[c]={code:c,name:n,unit,pack:unit==='PAC'?pk:1,track:el.querySelector('#np_track').value};
+        save(); done(c);
+      };
+    });
+}
+function pickProduct(title,info){
+  return modal('<h3>'+esc(title)+'</h3><div class="hint">'+info+'</div>'+
+    '<input type="text" id="pp_q" placeholder="제품번호 또는 제품명 검색" autocomplete="off" style="margin-top:8px"><div class="plist" id="pp_list"></div>'+
+    '<div class="row"><button id="pp_new">새 제품 추가</button><button id="pp_no">취소</button></div>',(el,done)=>{
+      const q=el.querySelector('#pp_q'), list=el.querySelector('#pp_list');
+      const draw=()=>{
+        const t=ncode(q.value);
+        const items=Object.values(S.products).filter(p=>!t||ncode(p.code).includes(t)||ncode(p.name).includes(t)).sort((a,b)=>a.code<b.code?-1:1).slice(0,15);
+        list.innerHTML=items.map(p=>'<button type="button" data-c="'+esc(p.code)+'"><b class="mono">'+esc(p.code)+'</b> '+esc(p.name)+' <small>· '+esc(p.unit)+(p.unit==='PAC'?' ('+p.pack+'PC)':'')+'</small></button>').join('')||'<div class="hint" style="padding:8px">검색 결과가 없습니다.</div>';
+      };
+      q.oninput=draw; draw(); q.focus();
+      q.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const b=list.querySelector('button'); if(b) done(b.dataset.c); } if(e.key==='ArrowDown'){ const b=list.querySelector('button'); if(b){ e.preventDefault(); b.focus(); } } };
+      list.onclick=e=>{ const b=e.target.closest('button'); if(b) done(b.dataset.c); };
+      el.querySelector('#pp_new').onclick=async()=>{ const c=await newProductModal(); if(c) done(c); };
+      el.querySelector('#pp_no').onclick=()=>done(null);
+    });
+}
+function askQty(name,unit){
+  return modal('<h3>'+esc(name)+'</h3><label>출고 수량 ('+esc(unit)+')<input type="number" id="q_v" step="any" min="0" inputmode="decimal"></label>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>확인</button><button data-no>취소</button></div>',(el,done)=>{
+      const i=el.querySelector('#q_v'); i.focus();
+      const ok=()=>{ const v=parseFloat(String(i.value).replace(',','.')); if(!(v>0)){ toast('0보다 큰 수량을 입력하세요'); return; } done(Math.round(v*1000)/1000); };
+      i.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); ok(); } };
+      el.querySelector('[data-ok]').onclick=ok; el.querySelector('[data-no]').onclick=()=>done(null);
+    });
+}
+
+
+/* ======================= 관리자 잠금 ======================= */
+const ADMIN_IDLE=5*60*1000;
+let admUntil=0, admFails=0, admBlock=0;
+const admOn=()=>Date.now()<admUntil;
+function admTouch(){ if(admOn()) admUntil=Date.now()+ADMIN_IDLE; }
+function renderAdm(){
+  const on=admOn();
+  $('admTag').className='tag '+(on?'ok':'no'); $('admTag').textContent=on?'관리자 모드':'관리자 잠김';
+  $('btnLock').classList.toggle('hidden',!on);
+}
+async function hashPw(pw,salt){
+  const data=te.encode(salt+'|'+pw);
+  try{ if(crypto&&crypto.subtle){ const h=await crypto.subtle.digest('SHA-256',data); return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''); } }catch(e){}
+  let h1=0x811c9dc5,h2=5381; for(const b of data){ h1=Math.imul(h1^b,16777619)>>>0; h2=((h2*33)^b)>>>0; } return 'f'+h1.toString(16)+h2.toString(16);
+}
+function setupAdmin(){
+  return modal('<h3>관리자 비밀번호 설정</h3><div class="hint">처음 한 번만 설정합니다. 이 비밀번호가 있어야 기록·재고·부품 관리, 삭제, 엑셀 추가, 백업/복원을 할 수 있습니다.</div>'+
+    '<label>새 비밀번호 (4자 이상)<input type="password" id="ad_p1" autocomplete="new-password"></label><label>한 번 더<input type="password" id="ad_p2" autocomplete="new-password"></label><div id="ad_err" class="bad" style="margin-top:6px"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>설정</button><button data-no>취소</button></div>',(el,done)=>{
+      const p1=el.querySelector('#ad_p1'), p2=el.querySelector('#ad_p2'), er=el.querySelector('#ad_err'); p1.focus();
+      const ok=async()=>{ if(p1.value.length<4){ er.textContent='4자 이상 입력하세요.'; return; } if(p1.value!==p2.value){ er.textContent='두 비밀번호가 다릅니다.'; return; }
+        const salt=uid()+uid(); S.admin={salt,hash:await hashPw(p1.value,salt)}; save(); done(true); };
+      el.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); ok(); } };
+      el.querySelector('[data-ok]').onclick=ok; el.querySelector('[data-no]').onclick=()=>done(null);
+    });
+}
+function loginAdmin(){
+  return modal('<h3>관리자 확인</h3><label>관리자 비밀번호<input type="password" id="ad_p" autocomplete="current-password"></label><div id="ad_err" class="bad" style="margin-top:6px"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>확인</button><button data-no>취소</button></div>',(el,done)=>{
+      const p=el.querySelector('#ad_p'), er=el.querySelector('#ad_err'); p.focus();
+      const ok=async()=>{
+        if(Date.now()<admBlock){ er.textContent=Math.ceil((admBlock-Date.now())/1000)+'초 후에 다시 시도하세요.'; return; }
+        if(await hashPw(p.value,S.admin.salt)===S.admin.hash){ admFails=0; done(true); return; }
+        admFails++; p.value=''; er.textContent='비밀번호가 맞지 않습니다.'; if(admFails>=5){ admBlock=Date.now()+30000; admFails=0; er.textContent='5회 틀렸습니다. 30초 후에 다시 시도하세요.'; }
+      };
+      el.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); ok(); } };
+      el.querySelector('[data-ok]').onclick=ok; el.querySelector('[data-no]').onclick=()=>done(null);
+    });
+}
+async function requireAdmin(){
+  if(admOn()){ admTouch(); return true; }
+  const ok=S.admin?await loginAdmin():await setupAdmin();
+  if(ok){ admUntil=Date.now()+ADMIN_IDLE; renderAdm(); return true; }
+  return false;
+}
+function lockAdmin(msg){
+  admUntil=0; renderAdm();
+  if(tab!=='ship') showTab('ship');
+  if(msg) toast(msg,2500);
+}
+async function changeAdminPw(){
+  if(!await requireAdmin()) return;
+  const ok=await setupAdmin(); if(ok) toast('비밀번호를 바꿨습니다');
+}
+
+/* ======================= 출고자 ======================= */
+function setTech(t){ curTech=t; lastAct=Date.now(); renderBar(); }
+function touch(){ lastAct=Date.now(); }
+function renderBar(){
+  const bar=$('bar');
+  if(curTech){
+    bar.classList.add('on'); $('barName').textContent=curTech.name+' ('+curTech.code+')';
+    $('techSel').value=curTech.code;
+  } else {
+    bar.classList.remove('on'); $('barName').textContent='출고자 없음'; $('barTimer').textContent=''; $('techSel').value='';
+  }
+}
+function tick(){
+  if(admUntil&&!admOn()) lockAdmin('관리자 모드가 5분 동안 사용하지 않아 잠겼습니다.');
+  if(!curTech) return;
+  const rem=TIMEOUT-(Date.now()-lastAct);
+  if(rem<=0){ curTech=null; renderBar(); setResult('warn','3분 동안 입력이 없어 출고자가 해제되었습니다.','출고자 QR을 다시 스캔하세요.'); return; }
+  const s=Math.ceil(rem/1000);
+  $('barTimer').textContent='남은 시간 '+Math.floor(s/60)+':'+p2(s%60);
+}
+
+/* ======================= 출고 처리 ======================= */
+function setResult(cls,main,sub){
+  const r=$('res'); r.className=cls||''; r.innerHTML=main+(sub?'<small>'+sub+'</small>':'');
+}
+function trackLabel(t){ return t==='S'?'SN':t==='B'?'배치넘버':'제품번호만'; }
+async function onShipScan(raw){
+  const txt=fixHangul((raw||'').trim());
+  if(!txt) return;
+  const t=TECHS.find(x=>x.code===txt.toUpperCase());
+  if(t){ setTech(t); setResult('ok','출고자: <b>'+esc(t.name)+'</b> ('+esc(t.code)+')'); beep(true); return; }
+  if(/^(https?:\/\/|www\.)/i.test(txt)){ setResult('err','QR(사이트 주소)입니다. 부품의 바코드를 스캔하세요.'); beep(false); return; }
+  if(!curTech){ setResult('err','출고자를 먼저 선택하세요.','출고자 QR을 스캔하거나 위 목록에서 선택하세요.'); beep(false); return; }
+  touch();
+  const p=parseScan(raw);
+  if(!p) return;
+  let reg=S.barcodes.find(b=>b.key===p.key);
+  if(!reg){
+    const code=await pickProduct('등록되지 않은 바코드','<span class="tag">'+p.type+'</span><span class="mono">'+esc(p.key)+'</span><br>어떤 제품인지 선택하면 다음부터 자동으로 인식합니다.');
+    if(!code){ setResult('warn','등록하지 않아 출고하지 않았습니다.',esc(p.key)); beep(false); return; }
+    reg={key:p.key,type:p.type,code}; S.barcodes.push(reg); save();
+  }
+  const prod=S.products[reg.code];
+  if(!prod){ setResult('err','제품 정보를 찾을 수 없습니다: '+esc(reg.code)); beep(false); return; }
+  const mode=p.type==='2D'?(prod.track||'N'):'N';
+  let batch='', sn='';
+  if(p.type==='1D') batch=p.key;
+  else if(mode==='S'||mode==='B'){ batch=p.batch||''; sn=p.sn||''; }
+  if(mode==='S'&&!sn){ setResult('err',esc(prod.name)+': 바코드에서 SN을 읽지 못했습니다.','스캔 원본: '+esc(p.raw)); beep(false); return; }
+  if(mode==='B'&&!batch){ setResult('err',esc(prod.name)+': 바코드에서 배치넘버를 읽지 못했습니다.','스캔 원본: '+esc(p.raw)); beep(false); return; }
+  if(mode==='S' && S.log.some(e=>e.code===prod.code && nk(e.sn)===nk(sn))){
+    setResult('err',esc(prod.name)+': 이미 출고한 SN입니다 ('+esc(sn)+')','잘못 찍은 기록이면 아래 목록이나 기록 탭에서 삭제하세요.'); beep(false); return;
+  }
+  let qty=1;
+  if(prod.unit==='M'){
+    const q=await askQty(prod.name+' ('+prod.code+')','M'); if(!q){ setResult('warn','수량을 입력하지 않아 취소했습니다.'); return; }
+    qty=q; touch();
+  }
+  const pcQty=prod.unit==='PAC'?qty*prod.pack:qty;
+  if(S.stock.baselineAt){
+    const av=availFor(prod.code,mode,nk(batch),nk(sn));
+    if(pcQty>av+1e-9){
+      let extra='';
+      if(mode==='S'||mode==='B'){
+        const d=detailMap(prod.code,mode).filter(x=>x.q>0);
+        extra='<div style="margin-top:8px" class="hint">이 제품의 '+(mode==='S'?'SN':'배치넘버')+'별 남은 재고: '+(d.length?d.map(x=>esc(x.label)+' '+fmtN(x.q)).join(', '):'없음')+'</div>';
+      }
+      beep(false);
+      setResult('err','재고 부족: '+esc(prod.name),'출고 '+fmtN(pcQty)+' / 남은 재고 '+fmtN(av)+' ('+(prod.unit==='M'?'M':'PC')+')');
+      await alertModal('재고가 부족합니다 — 출고하지 않았습니다',
+        '<b>'+esc(prod.name)+'</b> ('+esc(prod.code)+')<br>'+(batch?'배치넘버 '+esc(batch)+'<br>':'')+(sn?'SN '+esc(sn)+'<br>':'')+
+        '출고 요청 '+fmtN(pcQty)+' '+(prod.unit==='M'?'M':'PC')+(prod.unit==='PAC'?' ('+qty+' PAC)':'')+' / 남은 재고 <b class="bad">'+fmtN(av)+'</b>'+extra+
+        '<div class="hint" style="margin-top:8px">재고조사·입고 파일에 이 '+(mode==='S'?'SN':mode==='B'?'배치넘버':'제품')+'이 있는지 확인하세요.</div>','bad');
+      return;
+    }
+  }
+  const now=new Date();
+  const ev={id:uid(),ts:now.toISOString(),date:localDate(now),tech:curTech.name,techCode:curTech.code,code:prod.code,name:prod.name,unit:prod.unit,pack:prod.pack,qty,pcQty,batch,sn,barcode:p.key,type:p.type,exported:false};
+  S.log.push(ev); lastEventId=ev.id; save();
+  const sameCount=S.log.filter(e=>e.date===ev.date&&e.tech===ev.tech&&e.code===ev.code&&nk(e.batch)===nk(ev.batch)&&nk(e.sn)===nk(ev.sn)).reduce((s,e)=>s+e.qty,0);
+  let sub=(prod.unit==='PAC'?'1 PAC = '+prod.pack+' PC 차감 · ':'')+'오늘 '+esc(curTech.name)+' 누적 '+fmtN(sameCount)+' '+prod.unit;
+  if(S.stock.baselineAt) sub+=' · 남은 재고 '+fmtN(availFor(prod.code,mode,nk(batch),nk(sn)))+' '+(prod.unit==='M'?'M':'PC');
+  if(p.guessed) sub+='<br><span class="bad">구분 문자 없이 SN과 배치넘버를 추정해서 나눴습니다. 값을 확인하세요.</span>';
+  if(p.converted) sub+='<br><span class="bad">한글 입력 상태였습니다. 영문으로 자동 변환했습니다.</span>';
+  setResult('ok','✔ <b>'+esc(prod.name)+'</b> ('+esc(prod.code)+') '+fmtN(qty)+' '+esc(prod.unit)+(batch?' · 배치 '+esc(batch):'')+(sn?' · SN '+esc(sn):''),sub);
+  beep(true); renderToday(); renderExportInfo();
+}
+function removeEvent(id){
+  const i=S.log.findIndex(e=>e.id===id); if(i<0) return false;
+  S.log.splice(i,1); if(lastEventId===id) lastEventId=null; save(); return true;
+}
+function renderToday(){
+  const td=localDate();
+  const rows=S.log.filter(e=>e.date===td).slice().reverse().slice(0,60);
+  $('todayBody').innerHTML=rows.map(e=>'<tr><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+' '+esc(e.unit)+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">반영</span>':'<span class="tag">미반영</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="9" class="hint">오늘 출고 내역이 없습니다.</td></tr>';
+}
+function renderExportInfo(){
+  const pend=S.log.filter(e=>!e.exported);
+  const rows=groupPending().length;
+  $('exInfo').textContent='아직 엑셀에 넣지 않은 출고 '+pend.length+'건 (엑셀 '+rows+'행)';
+  $('btnExport').disabled=!pend.length;
+}
+
+/* ======================= 엑셀 양식에 추가 ======================= */
+function groupPending(){
+  const m=new Map();
+  for(const e of S.log.filter(e=>!e.exported)){
+    const k=[e.date,e.tech,e.code,e.unit,nk(e.batch),nk(e.sn)].join('|');
+    let g=m.get(k);
+    if(!g){ g=Object.assign({},e,{qty:0,ids:[]}); m.set(k,g); }
+    g.qty=Math.round((g.qty+e.qty)*1000)/1000; g.ids.push(e.id);
+  }
+  return [...m.values()];
+}
+const te=new TextEncoder(), td=new TextDecoder('utf-8');
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){ let c=-1; for(let i=0;i<b.length;i++) c=CRCT[(c^b[i])&255]^(c>>>8); return (c^-1)>>>0; }
+async function streamBytes(u8,S_){ return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(S_)).arrayBuffer()); }
+const inflateRaw=u8=>streamBytes(u8,new DecompressionStream('deflate-raw'));
+const deflateRaw=u8=>streamBytes(u8,new CompressionStream('deflate-raw'));
+function readZip(buf){
+  const u8=new Uint8Array(buf), dv=new DataView(buf);
+  let e=u8.length-22; while(e>=0&&dv.getUint32(e,true)!==0x06054b50) e--;
+  if(e<0) throw new Error('엑셀(.xlsx) 파일이 아닙니다.');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const entries=[];
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50) throw new Error('파일 구조를 읽을 수 없습니다.');
+    const nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true);
+    const nameBytes=u8.slice(p+46,p+46+nl);
+    entries.push({name:td.decode(nameBytes),nameBytes,flags:dv.getUint16(p+8,true),method:dv.getUint16(p+10,true),time:dv.getUint16(p+12,true),date:dv.getUint16(p+14,true),crc:dv.getUint32(p+16,true),csize:dv.getUint32(p+20,true),usize:dv.getUint32(p+24,true),off:dv.getUint32(p+42,true)});
+    p+=46+nl+el+cl;
+  }
+  return {u8,dv,entries};
+}
+function rawData(z,e){ const nl=z.dv.getUint16(e.off+26,true), el=z.dv.getUint16(e.off+28,true), s=e.off+30+nl+el; return z.u8.subarray(s,s+e.csize); }
+async function entryText(z,name){
+  const e=z.entries.find(x=>x.name===name); if(!e) return null;
+  const raw=rawData(z,e); return td.decode(e.method===0?raw:await inflateRaw(raw));
+}
+function writeZip(list){
+  const parts=[], cd=[]; let off=0;
+  for(const e of list){
+    const nb=e.nameBytes||te.encode(e.name), fl=e.flags!=null?(e.flags&0x0800):0x0800;
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,fl,true); h.setUint16(8,e.method,true); h.setUint16(10,e.time||0,true); h.setUint16(12,e.date||0x21,true);
+    h.setUint32(14,e.crc,true); h.setUint32(18,e.data.length,true); h.setUint32(22,e.usize,true); h.setUint16(26,nb.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nb,e.data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,fl,true); c.setUint16(10,e.method,true); c.setUint16(12,e.time||0,true); c.setUint16(14,e.date||0x21,true);
+    c.setUint32(16,e.crc,true); c.setUint32(20,e.data.length,true); c.setUint32(24,e.usize,true); c.setUint16(28,nb.length,true); c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nb);
+    off+=30+nb.length+e.data.length;
+  }
+  const cdSize=cd.reduce((a,b)=>a+b.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true); end.setUint16(8,list.length,true); end.setUint16(10,list.length,true); end.setUint32(12,cdSize,true); end.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xmlEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const xmlUnesc=s=>String(s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,d)=>String.fromCharCode(+d)).replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&amp;/g,'&');
+function tagAttrs(tag){ const o={}; tag.replace(/([\w:]+)="([^"]*)"/g,(m,k,v)=>{o[k]=xmlUnesc(v);}); return o; }
+function colIdx(ref){ const m=/^([A-Z]+)/.exec(ref)[1]; let n=0; for(const ch of m) n=n*26+ch.charCodeAt(0)-64; return n; }
+function colName(n){ let s=''; while(n>0){ const r=(n-1)%26; s=String.fromCharCode(65+r)+s; n=Math.floor((n-1)/26); } return s; }
+async function workbookSheets(z){
+  const wb=await entryText(z,'xl/workbook.xml'), rels=await entryText(z,'xl/_rels/workbook.xml.rels');
+  if(!wb||!rels) throw new Error('엑셀 통합 문서 정보를 찾을 수 없습니다.');
+  const rmap={}; (rels.match(/<Relationship\b[^>]*>/g)||[]).forEach(t=>{ const a=tagAttrs(t); rmap[a.Id]=a.Target; });
+  return (wb.match(/<sheet\b[^>]*>/g)||[]).map(t=>{ const a=tagAttrs(t); let tg=rmap[a['r:id']]||''; tg=tg.replace(/^\//,''); if(!tg.startsWith('xl/')) tg='xl/'+tg; return {name:a.name,path:tg}; });
+}
+function splitCells(inner){
+  const cells=[], re=/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g; let m;
+  while((m=re.exec(inner))) cells.push({ref:/\br="([A-Z]+\d+)"/.exec(m[0])[1],xml:m[0]});
+  return cells;
+}
+const rowRe=n=>new RegExp('<row r="'+n+'"(?=[\\s>])[^>]*>[\\s\\S]*?<\\/row>');
+function analyzeSheet(xml){
+  let last=0, maxNo=0, lastNo=0;
+  const re=/<row r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m; const info={};
+  while((m=re.exec(xml))){
+    const n=+m[1]; if(n<9||n>5000) continue;
+    const cells=splitCells(m[2]); const f=cells.find(c=>c.ref==='F'+n), b=cells.find(c=>c.ref==='B'+n);
+    const hasF=f&&/<v>[^<]+<\/v>|<is>/.test(f.xml);
+    const bv=b&&/<v>(\d+(?:\.\d+)?)<\/v>/.exec(b.xml);
+    if(bv&&!/t="s"/.test(b.xml)) { maxNo=n; info[n]=+bv[1]; }
+    if(hasF){ last=n; lastNo=bv?+bv[1]:0; }
+  }
+  return {lastRow:last,lastNo,nextRow:last+1,nextNo:info[last+1]||null,maxRow:maxNo};
+}
+function dateSerial(ds){ const [y,m,d]=ds.split('-').map(Number); return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000); }
+const cStyle=x=>{ const m=/\bs="(\d+)"/.exec(x.slice(0,x.indexOf('>')+1)); return m?m[1]:null; };
+function mkNum(ref,s,v){ return '<c r="'+ref+'"'+(s!=null?' s="'+s+'"':'')+'><v>'+v+'</v></c>'; }
+function mkStr(ref,s,v){ return '<c r="'+ref+'"'+(s!=null?' s="'+s+'"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'; }
+function withCached(x,val){
+  const m=/^<c\b([^>]*)>([\s\S]*)<\/c>$/.exec(x); if(!m) return x;
+  const f=/<f>[\s\S]*?<\/f>/.exec(m[2]); if(!f) return x;
+  const attrs=m[1].replace(/\st="[^"]*"/,'')+' t="str"';
+  return '<c'+attrs+'>'+f[0]+'<v>'+xmlEsc(val)+'</v></c>';
+}
+function patchRow(xml,n,spec){
+  const m=rowRe(n).exec(xml); if(!m) throw new Error(n+'행을 찾을 수 없습니다. (표의 끝에 도달했습니다)');
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const cells=splitCells(rm[2]); const map=new Map(cells.map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const get=(col)=>map.get(col);
+  const set=(col,x)=>map.set(col,x);
+  const st=(col,def)=>{ const x=get(col); const s=x?cStyle(x):null; return s!=null?s:def; };
+  set('C',mkNum('C'+n,st('C',null),spec.C));
+  set('D',mkStr('D'+n,st('D',null),spec.D));
+  set('F',/^[1-9]\d{0,14}$/.test(spec.F)?mkNum('F'+n,st('F',null),spec.F):mkStr('F'+n,st('F',null),spec.F));
+  set('H',mkNum('H'+n,st('H',null),spec.H));
+  if(spec.I) set('I',mkStr('I'+n,'153',spec.I));
+  set('J',mkStr('J'+n,st('J',null),spec.J));
+  set('K',mkNum('K'+n,st('K',null),spec.K));
+  if(spec.L) set('L',mkStr('L'+n,'153',spec.L));
+  if(get('E')) set('E',withCached(get('E'),spec.E));
+  if(get('G')) set('G',withCached(get('G'),spec.G));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,12)+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+function ensureSnHeader(xml){
+  const m=rowRe(8).exec(xml); if(!m) return xml;
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const cells=splitCells(rm[2]); const map=new Map(cells.map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const L=map.get('L');
+  if(L&&/<v>|<is>/.test(L)) return xml;
+  const k=map.get('K'); const s=(L&&cStyle(L))||(k&&cStyle(k))||null;
+  map.set('L',mkStr('L8',s,'SN'));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,12)+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+async function patchWorkbook(z,sheetPath,specs,startRow){
+  let xml=await entryText(z,sheetPath);
+  if(!xml) throw new Error('시트를 읽을 수 없습니다.');
+  xml=ensureSnHeader(xml);
+  specs.forEach((sp,i)=>{ xml=patchRow(xml,startRow+i,sp); });
+  const changed=new Map();
+  changed.set(sheetPath,te.encode(xml));
+  const ct=await entryText(z,'[Content_Types].xml');
+  if(ct) changed.set('[Content_Types].xml',te.encode(ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/,'')));
+  const rl=await entryText(z,'xl/_rels/workbook.xml.rels');
+  if(rl) changed.set('xl/_rels/workbook.xml.rels',te.encode(rl.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/,'')));
+  const out=[];
+  for(const e of z.entries){
+    if(e.name==='xl/calcChain.xml') continue;
+    if(changed.has(e.name)){
+      const raw=changed.get(e.name), data=await deflateRaw(raw);
+      out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:8,time:e.time,date:e.date,crc:crc32(raw),usize:raw.length,data});
+    } else out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:e.method,time:e.time,date:e.date,crc:e.crc,usize:e.usize,data:rawData(z,e)});
+  }
+  return writeZip(out);
+}
+function rowSpecs(groups){
+  return groups.map(g=>{
+    const prod=S.products[g.code]||{};
+    return {C:dateSerial(g.date),D:g.tech,E:g.techCode,F:g.code,G:prod.name||g.name,H:g.qty,I:g.batch||'',J:g.unit,K:g.unit==='PAC'?g.pack:1,L:g.sn||''};
+  });
+}
+async function startExport(file){
+  let z;
+  try{ z=readZip(await file.arrayBuffer()); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
+  let sheets; try{ sheets=await workbookSheets(z); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
+  const groups=groupPending(), specs=rowSpecs(groups);
+  const infoOf=async path=>analyzeSheet(await entryText(z,path));
+  const res=await modal('<h3>엑셀 양식에 추가</h3><label>시트<select id="ex_sheet">'+sheets.map((s,i)=>'<option value="'+i+'">'+esc(s.name)+'</option>').join('')+'</select></label><div id="ex_info" style="margin-top:10px"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" id="ex_ok">추가하고 파일 저장</button><button id="ex_no">취소</button></div>',(el,done)=>{
+      let cur=null;
+      const draw=async()=>{
+        const sh=sheets[+el.querySelector('#ex_sheet').value];
+        const a=await infoOf(sh.path); cur={sh,a};
+        const room=a.maxRow-a.lastRow;
+        el.querySelector('#ex_info').innerHTML='마지막 입력 행: <b>'+a.lastRow+'행 (No.'+a.lastNo+')</b><br>새 출고 <b>'+specs.length+'행</b>을 <b>'+a.nextRow+'행 (No.'+(a.nextNo||'?')+')</b>부터 넣습니다.<br>표 끝까지 남은 행: '+room+'행'+(room<specs.length?'<br><b class="bad">남은 행이 부족합니다. 양식의 행을 늘린 뒤 다시 시도하세요.</b>':'')+'<div class="hint" style="margin-top:6px">제품명·SAP 창고는 양식의 수식을 그대로 쓰고, 단위(UoM)·포장내수량은 값으로 입력합니다. SN은 L열에 들어갑니다.</div>';
+        el.querySelector('#ex_ok').disabled=!specs.length||room<specs.length||!a.lastRow;
+      };
+      el.querySelector('#ex_sheet').onchange=draw; draw();
+      el.querySelector('#ex_ok').onclick=()=>done(cur);
+      el.querySelector('#ex_no').onclick=()=>done(null);
+    });
+  if(!res) return;
+  try{
+    const blob=await patchWorkbook(z,res.sh.path,specs,res.a.nextRow);
+    const base=safeName(file.name.replace(/\.xlsx$/i,''))||'출고파일';
+    download(base+'_'+stamp()+'.xlsx',blob);
+    const exId=uid(); const ids=new Set(groups.flatMap(g=>g.ids));
+    S.log.forEach(e=>{ if(ids.has(e.id)){ e.exported=true; e.exportId=exId; e.exportRow=0; } });
+    S.lastExportId=exId; save(); renderToday(); renderExportInfo();
+    await alertModal('엑셀 파일을 저장했습니다',specs.length+'행을 '+res.a.nextRow+'행부터 추가했습니다.<br>저장된 파일을 SharePoint에 올릴 때, 다른 분이 먼저 수정했는지 확인하세요.');
+  }catch(e){ await alertModal('엑셀 파일을 만들지 못했습니다',esc(e.message),'bad'); }
+}
+
+/* ======================= 엑셀 읽기/쓰기 (재고·기록 저장) ======================= */
+async function readXlsxRows(buf){
+  const z=readZip(buf); const sheets=await workbookSheets(z);
+  if(!sheets.length) throw new Error('시트가 없습니다.');
+  let sst=[]; const ss=await entryText(z,'xl/sharedStrings.xml');
+  if(ss) sst=(ss.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
+  const xml=await entryText(z,sheets[0].path); const rows=[];
+  const re=/<row\b[^>]*?\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m;
+  while((m=re.exec(xml))){
+    const arr=[];
+    for(const c of splitCells(m[2])){
+      const head=c.xml.slice(0,c.xml.indexOf('>')+1), a=tagAttrs(head), idx=colIdx(c.ref)-1;
+      let v;
+      if(a.t==='inlineStr'){ v=(c.xml.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); }
+      else { const vm=/<v>([\s\S]*?)<\/v>/.exec(c.xml); if(!vm) continue; const raw=xmlUnesc(vm[1]); v=a.t==='s'?sst[+raw]:(a.t==='str'||a.t==='e')?raw:a.t==='b'?raw==='1':Number(raw); }
+      arr[idx]=v;
+    }
+    rows[+m[1]-1]=arr;
+  }
+  return rows.filter(Boolean);
+}
+async function buildXlsx(sheetName,rows){
+  const ws='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="12" width="18" customWidth="1"/></cols><sheetData>'+
+    rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>{ const ref=colName(j+1)+(i+1); if(v===''||v==null) return ''; return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'"'+(i===0?' s="1"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'; }).join('')+'</row>').join('')+'</sheetData></worksheet>';
+  const files={
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xmlEsc(sheetName)+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Malgun Gothic"/></font><font><b/><sz val="11"/><name val="Malgun Gothic"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml':ws
+  };
+  const list=[];
+  for(const [name,txt] of Object.entries(files)){ const raw=te.encode(txt); list.push({name,method:0,crc:crc32(raw),usize:raw.length,data:raw,time:0,date:0x21}); }
+  return writeZip(list);
+}
+
+/* ======================= 재고 파일 가져오기 ======================= */
+function findCols(rows){
+  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,qty:/^(quantity|qty|수량|재고|출고수량)/i,unit:/^(uom|단위)/i};
+  for(let r=0;r<Math.min(rows.length,15);r++){
+    const row=rows[r]||[]; const map={};
+    row.forEach((v,i)=>{ if(typeof v!=='string') return; for(const k in pats) if(map[k]==null&&pats[k].test(v.trim())) map[k]=i; });
+    if(map.code!=null&&map.qty!=null) return {hr:r,map};
+  }
+  return null;
+}
+function parseStock(rows){
+  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material)와 수량(Quantity) 열이 필요합니다.');
+  const out=[], skipped=[];
+  for(let r=f.hr+1;r<rows.length;r++){
+    const row=rows[r]||[]; const g=k=>f.map[k]!=null?row[f.map[k]]:undefined;
+    const code=ncode(g('code')); if(!code) continue;
+    const q=Number(String(g('qty')==null?'':g('qty')).replace(/,/g,''));
+    if(!isFinite(q)||q<=0){ skipped.push(code); continue; }
+    const s=v=>v==null||v===''?'':String(v).trim();
+    out.push({code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()});
+  }
+  return {rows:out,skipped};
+}
+async function loadRowsFromFile(file){
+  if(/\.csv$/i.test(file.name)){
+    const txt=await file.text(); const rows=[]; let row=[],cell='',q=false;
+    for(let i=0;i<txt.length;i++){ const c=txt[i];
+      if(q){ if(c==='"'){ if(txt[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+      else if(c==='"') q=true; else if(c===','){ row.push(cell); cell=''; }
+      else if(c==='\n'||c==='\r'){ if(c==='\r'&&txt[i+1]==='\n') i++; row.push(cell); cell=''; rows.push(row); row=[]; } else cell+=c; }
+    if(cell!==''||row.length){ row.push(cell); rows.push(row); }
+    return rows.map(r=>r.map(v=>{ const n=v.trim(); return /^-?\d+(\.\d+)?$/.test(n)&&!/^0\d/.test(n)?Number(n):v; }));
+  }
+  return readXlsxRows(await file.arrayBuffer());
+}
+let stockMode='base';
+async function importStock(file,mode){
+  let parsed;
+  try{ parsed=parseStock(await loadRowsFromFile(file)); }catch(e){ await alertModal('파일을 읽지 못했습니다',esc(e.message),'bad'); return; }
+  const rows=parsed.rows; if(!rows.length){ await alertModal('가져올 재고가 없습니다','수량이 1 이상인 행이 없습니다.','bad'); return; }
+  const unknown=[...new Set(rows.filter(r=>!S.products[r.code]).map(r=>r.code))];
+  const total=rows.reduce((s,r)=>s+r.qty,0), codes=new Set(rows.map(r=>r.code)).size;
+  const nowLocal=(()=>{ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+p2(d.getMinutes()).replace(/^/,':'); })();
+  const res=await modal('<h3>'+(mode==='base'?'재고조사 파일 불러오기':'입고 파일 불러오기')+'</h3>'+
+    '<div>파일: <b>'+esc(file.name)+'</b><br>'+rows.length+'행 · 제품 '+codes+'종 · 수량 합계 '+fmtN(total)+'</div>'+
+    (parsed.skipped.length?'<div class="hint">수량이 0 이하라서 제외한 행: '+parsed.skipped.length+'개</div>':'')+
+    (unknown.length?'<div style="margin-top:8px" class="bad">제품 목록에 없는 제품번호 '+unknown.length+'종: '+esc(unknown.slice(0,8).join(', '))+(unknown.length>8?' 외':'')+'</div><label style="color:inherit"><input type="checkbox" id="im_add" checked> 목록에 없는 제품은 새 제품으로 추가</label>':'')+
+    (mode==='base'?'<label>재고조사 기준 일시<input type="datetime-local" id="im_at" value="'+nowLocal+'"></label><div class="hint">이 시각 이후의 출고부터 재고에서 차감됩니다. 기존 재고 기준과 이 시각 이전의 입고는 대체됩니다.</div>':'')+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>가져오기</button><button data-no>취소</button></div>',(el,done)=>{
+      el.querySelector('[data-no]').onclick=()=>done(null);
+      el.querySelector('[data-ok]').onclick=()=>done({add:!el.querySelector('#im_add')||el.querySelector('#im_add').checked,at:el.querySelector('#im_at')?el.querySelector('#im_at').value:null});
+    });
+  if(!res) return;
+  let use=rows;
+  if(unknown.length){
+    if(res.add){
+      for(const c of unknown){ const r=rows.find(x=>x.code===c); const hasSn=rows.some(x=>x.code===c&&x.sn), hasB=rows.some(x=>x.code===c&&x.batch);
+        S.products[c]={code:c,name:r.name||c,unit:r.unit==='M'?'M':'PC',pack:1,track:hasSn?'S':hasB?'B':'N'}; }
+    } else use=rows.filter(r=>S.products[r.code]);
+  }
+  const clean=use.map(r=>({code:r.code,sn:r.sn,batch:r.batch,qty:r.qty}));
+  if(mode==='base'){
+    const at=res.at?new Date(res.at).toISOString():new Date().toISOString();
+    S.stock.baselineAt=at; S.stock.baseFile=file.name; S.stock.base=clean;
+  } else {
+    S.stock.ins.push({id:uid(),ts:new Date().toISOString(),file:file.name,rows:clean});
+  }
+  save(); renderStock(); toast((mode==='base'?'재고조사 기준을 설정했습니다':'입고를 반영했습니다')+' ('+clean.length+'행)',3000);
+}
+function renderStock(){
+  const st=S.stock, on=!!st.baselineAt;
+  $('stInfo').innerHTML=on?'<span class="tag ok">재고 차단 켜짐</span> 재고조사 기준: <b>'+new Date(st.baselineAt).toLocaleString('ko-KR')+'</b> · 파일 '+esc(st.baseFile)+' · '+st.base.length+'행':'<span class="tag no">재고 차단 꺼짐</span> 재고조사 파일을 불러오면 재고 부족 시 출고가 막힙니다.';
+  const q=ncode($('stQ').value), only=$('stOnly').checked;
+  const items=Object.values(S.products).filter(p=>(!q||ncode(p.code).includes(q)||ncode(p.name).includes(q))).sort((a,b)=>a.code<b.code?-1:1);
+  const out=[];
+  for(const p of items){
+    const rows=stockRows(p.code), ev=activeLog(p.code);
+    const tot=Math.round((rows.reduce((s,r)=>s+r.qty,0)-ev.reduce((s,e)=>s+pcOf(e),0))*1000)/1000;
+    if(only&&!rows.length&&!ev.length) continue;
+    let det='';
+    if(p.track==='S'||p.track==='B'){
+      const d=detailMap(p.code,p.track).filter(x=>x.q!==0).sort((a,b)=>a.label<b.label?-1:1);
+      det='<details><summary>'+d.length+'개</summary><div class="mono" style="font-size:12px">'+d.map(x=>esc(x.label)+' : '+fmtN(x.q)).join('<br>')+'</div></details>';
+    }
+    out.push('<tr><td class="mono">'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>'+(p.unit==='M'?'M':'PC')+'</td><td class="num '+(tot<0?'bad':'')+'"><b>'+fmtN(tot)+'</b></td><td>'+trackLabel(p.track)+'</td><td>'+det+'</td></tr>');
+  }
+  $('stBody').innerHTML=on?(out.join('')||'<tr><td colspan="6" class="hint">표시할 제품이 없습니다.</td></tr>'):'<tr><td colspan="6" class="hint">재고조사 파일을 불러오면 표시됩니다.</td></tr>';
+  $('inBody').innerHTML=st.ins.slice().reverse().map(i=>'<tr><td>'+new Date(i.ts).toLocaleString('ko-KR')+'</td><td>'+esc(i.file)+'</td><td class="num">'+i.rows.length+'</td><td class="num">'+fmtN(i.rows.reduce((s,r)=>s+r.qty,0))+'</td><td class="act"><button data-undo-in="'+i.id+'">취소</button></td></tr>').join('')||'<tr><td colspan="5" class="hint">입고 내역이 없습니다.</td></tr>';
+}
+async function stockXlsx(){
+  const rows=[['제품번호','제품명','단위','현재 재고(낱개 기준)','SN','배치넘버']];
+  for(const p of Object.values(S.products).sort((a,b)=>a.code<b.code?-1:1)){
+    const rs=stockRows(p.code); if(!rs.length&&!activeLog(p.code).length) continue;
+    if(p.track==='S'||p.track==='B'){
+      for(const d of detailMap(p.code,p.track)) if(d.q!==0) rows.push([p.code,p.name,p.unit==='M'?'M':'PC',d.q,p.track==='S'?d.label:'',p.track==='B'?d.label:'']);
+    } else {
+      const tot=rs.reduce((s,r)=>s+r.qty,0)-activeLog(p.code).reduce((s,e)=>s+pcOf(e),0);
+      rows.push([p.code,p.name,p.unit==='M'?'M':'PC',Math.round(tot*1000)/1000,'','']);
+    }
+  }
+  download('현재재고_'+stamp()+'.xlsx',await buildXlsx('재고',rows));
+}
+
+/* ======================= 기록 탭 ======================= */
+function logFiltered(){
+  const f=$('lgFrom').value, t=$('lgTo').value, who=$('lgTech').value, q=ncode($('lgQ').value), okf=$('lgOk').value;
+  return S.log.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)&&(!who||e.techCode===who)&&(!q||[e.code,e.name,e.batch,e.sn].join(' ').toUpperCase().includes(q))&&(!okf||(okf==='y')===!!e.ok)).slice().reverse();
+}
+function renderLog(){
+  const rows=logFiltered();
+  const tot={}; rows.forEach(e=>{ tot[e.unit]=(tot[e.unit]||0)+e.qty; });
+  const nOk=rows.filter(e=>e.ok).length;
+  $('pubInfo').textContent=S.pubAt?'마지막 웹 게시: '+new Date(S.pubAt).toLocaleString('ko-KR'):'아직 웹에 게시한 적 없음';
+  $('lgSum').textContent=rows.length+'건 (확인 '+nOk+' · 미확인 '+(rows.length-nOk)+') · '+Object.entries(tot).map(([u,v])=>u+' '+fmtN(v)).join(' · ');
+  $('lgBody').innerHTML=rows.slice(0,500).map(e=>'<tr class="lg'+(e.ok?' okrow':'')+'" data-id="'+e.id+'"><td><input type="checkbox" data-ok="'+e.id+'"'+(e.ok?' checked':'')+' title="'+(e.ok?'확인 '+new Date(e.okAt).toLocaleString('ko-KR'):'미확인')+'"></td><td>'+e.date+'</td><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+'</td><td>'+esc(e.unit)+'</td><td class="num">'+fmtN(pcOf(e))+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">반영</span>':'<span class="tag">미반영</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="13" class="hint">기록이 없습니다.</td></tr>';
+}
+async function logXlsx(){
+  const rows=[['날짜','시각','출고자','SAP 창고','제품번호','제품명','수량','단위','PC 환산','배치넘버','SN','엑셀 반영','확인']];
+  for(const e of logFiltered().reverse()) rows.push([e.date,localTime(e.ts),e.tech,e.techCode,e.code,e.name,e.qty,e.unit,pcOf(e),e.batch||'',e.sn||'',e.exported?'반영':'미반영',e.ok?'확인':'미확인']);
+  download('출고기록_'+stamp()+'.xlsx',await buildXlsx('출고기록',rows));
+}
+
+
+/* ======================= 확인 / 웹 게시 ======================= */
+async function toggleOk(id,val){
+  if(!await requireAdmin()){ renderLog(); return; }
+  const e=S.log.find(x=>x.id===id); if(!e) return;
+  const nv=val==null?!e.ok:val;
+  e.ok=nv; if(nv) e.okAt=new Date().toISOString(); else delete e.okAt;
+  save(); renderLog();
+}
+$('lgBody').addEventListener('click',e=>{ const c=e.target.closest('[data-ok]'); if(c){ e.preventDefault(); toggleOk(c.dataset.ok); } });
+$('lgBody').addEventListener('dblclick',e=>{ if(e.target.closest('button,input')) return; const tr=e.target.closest('tr.lg'); if(tr){ getSelection().removeAllRanges(); toggleOk(tr.dataset.id); } });
+$('btnOkAll').onclick=async()=>{
+  const rows=logFiltered().filter(e=>!e.ok); if(!rows.length){ toast('확인할 미확인 항목이 없습니다'); return; }
+  if(!await requireAdmin()) return;
+  if(!await confirmModal('표시된 항목을 모두 확인 처리할까요?',rows.length+'건을 확인 처리합니다.','모두 확인')) return;
+  const t=new Date().toISOString(); rows.forEach(e=>{ e.ok=true; e.okAt=t; }); save(); renderLog();
+};
+const GHTK='ship_gh_token';
+const ghGet=()=>{ try{ return localStorage.getItem(GHTK)||''; }catch(e){ return ''; } };
+function webPayload(){
+  return {updatedAt:new Date().toISOString(),count:S.log.length,events:S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null}))};
+}
+function b64utf8(str){ const u=te.encode(str); let bin=''; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(bin); }
+async function ghPublish(cfg,token,text){
+  const base='https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/'+cfg.path.split('/').map(encodeURIComponent).join('/');
+  const H={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  let sha;
+  const g=await fetch(base+'?ref='+encodeURIComponent(cfg.branch),{headers:H});
+  if(g.ok) sha=(await g.json()).sha; else if(g.status!==404) throw new Error('GitHub 조회 실패 ('+g.status+'): '+(g.status===401?'토큰이 올바르지 않습니다.':g.status===403?'권한이 없습니다.':'저장소·경로를 확인하세요.'));
+  const body={message:'출고 내역 갱신 '+new Date().toLocaleString('ko-KR'),content:b64utf8(text),branch:cfg.branch}; if(sha) body.sha=sha;
+  const r=await fetch(base,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify(body)});
+  if(!r.ok){ let m=''; try{ m=(await r.json()).message; }catch(e){} throw new Error('GitHub 저장 실패 ('+r.status+') '+m); }
+}
+async function webPublish(){
+  if(!await requireAdmin()) return;
+  const c=S.gh||{owner:'',repo:'',branch:'main',path:'shipping/data.json'};
+  const res=await modal('<h3>웹에 게시</h3><div class="hint">출고 내역 '+S.log.length+'건(확인 '+S.log.filter(e=>e.ok).length+'건)을 GitHub의 <b>data.json</b>으로 올립니다. 웹 화면은 이 파일을 읽어서 보여줍니다.<br><b class="bad">공개 저장소면 링크를 아는 누구나 출고자 이름·제품·수량을 볼 수 있습니다.</b></div>'+
+    '<label>GitHub 사용자(owner)<input type="text" id="gh_o" value="'+esc(c.owner)+'"></label><label>저장소 이름<input type="text" id="gh_r" value="'+esc(c.repo)+'"></label>'+
+    '<label>브랜치<input type="text" id="gh_b" value="'+esc(c.branch)+'"></label><label>파일 경로<input type="text" id="gh_p" value="'+esc(c.path)+'"></label>'+
+    '<label>토큰 (이 PC 브라우저에만 저장, 비워두면 저장된 값 사용)<input type="password" id="gh_t" autocomplete="off" placeholder="'+(ghGet()?'저장된 토큰 있음':'github_pat_… (이 저장소의 Contents 쓰기 권한만)')+'"></label>'+
+    '<div id="gh_err" class="bad" style="margin-top:6px"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>GitHub에 게시</button><button data-file>data.json 파일로만 저장</button><button data-no>취소</button></div>',(el,done)=>{
+      const v=i=>el.querySelector(i).value.trim();
+      el.querySelector('[data-no]').onclick=()=>done(null);
+      el.querySelector('[data-file]').onclick=()=>done({file:true});
+      el.querySelector('[data-ok]').onclick=()=>{
+        const cfg={owner:v('#gh_o'),repo:v('#gh_r'),branch:v('#gh_b')||'main',path:v('#gh_p').replace(/^\/+/,'')};
+        const tk=v('#gh_t')||ghGet();
+        if(!cfg.owner||!cfg.repo||!cfg.path){ el.querySelector('#gh_err').textContent='사용자, 저장소, 경로를 입력하세요.'; return; }
+        if(!tk){ el.querySelector('#gh_err').textContent='토큰을 입력하세요.'; return; }
+        done({cfg,tk});
+      };
+    });
+  if(!res) return;
+  const text=JSON.stringify(webPayload());
+  if(res.file){ download('data.json',text,'application/json'); toast('data.json을 저장했습니다. GitHub의 해당 폴더에 올려주세요.',3500); return; }
+  try{
+    toast('게시 중…',60000);
+    await ghPublish(res.cfg,res.tk,text);
+    S.gh=res.cfg; S.pubAt=new Date().toISOString(); try{ localStorage.setItem(GHTK,res.tk); }catch(e){}
+    save(); renderLog();
+    await alertModal('웹에 게시했습니다','GitHub Pages에는 반영까지 보통 1~2분 걸립니다.');
+  }catch(e){ await alertModal('게시하지 못했습니다',esc(e.message||String(e)),'bad'); }
+  finally{ $('toast').classList.remove('show'); }
+}
+$('btnWeb').onclick=webPublish;
+
+/* ======================= 부품·제품 탭 ======================= */
+function renderParts(){
+  const q=ncode($('pq').value), cnt={};
+  S.barcodes.forEach(b=>{ cnt[b.code]=(cnt[b.code]||0)+1; });
+  const items=Object.values(S.products).filter(p=>!q||ncode(p.code).includes(q)||ncode(p.name).includes(q)).sort((a,b)=>a.code<b.code?-1:1);
+  const linked=Object.keys(S.products).filter(c=>cnt[c]).length;
+  $('pcount').textContent='총 '+Object.keys(S.products).length+'종 · 바코드 연결 '+linked+'종';
+  $('pBody').innerHTML=items.slice(0,400).map(p=>'<tr><td class="mono">'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>'+(p.unit==='PAC'?'<span class="tag pac">PAC</span>':esc(p.unit))+'</td><td class="num">'+(p.unit==='PAC'?p.pack:'-')+'</td><td>'+trackLabel(p.track)+'</td><td>'+(cnt[p.code]?cnt[p.code]+'개':'<span class="sub">없음</span>')+'</td><td class="act"><button data-edit="'+esc(p.code)+'">수정</button></td></tr>').join('');
+  const bq=ncode($('bq').value);
+  const bs=S.barcodes.filter(b=>{ const p=S.products[b.code]||{}; return !bq||ncode(b.key).includes(bq)||ncode(b.code).includes(bq)||ncode(p.name).includes(bq); });
+  $('bBody').innerHTML=bs.slice(0,500).map(b=>{ const p=S.products[b.code]||{}; return '<tr><td><span class="tag">'+b.type+'</span></td><td class="mono">'+esc(b.key)+'</td><td class="mono">'+esc(b.code)+'</td><td>'+esc(p.name||'')+'</td><td class="act"><button data-bdel="'+esc(b.key)+'">삭제</button></td></tr>'; }).join('')||'<tr><td colspan="5" class="hint">등록된 바코드가 없습니다.</td></tr>';
+}
+function editProduct(code){
+  const p=S.products[code]; if(!p) return;
+  const used=S.barcodes.some(b=>b.code===code);
+  return modal('<h3>제품 수정</h3><div class="mono"><b>'+esc(p.code)+'</b></div>'+
+    '<label>제품명<input type="text" id="ep_name" value="'+esc(p.name)+'"></label>'+
+    '<label>단위<select id="ep_unit"><option value="PC">PC (개수)</option><option value="PAC">PAC (팩)</option><option value="M">M (미터)</option></select></label>'+
+    '<label>1 PAC당 PC 개수<input type="number" id="ep_pack" min="1" value="'+p.pack+'"></label>'+
+    '<label>재고 기준 (2D 바코드)<select id="ep_track"><option value="N">제품번호만</option><option value="B">배치넘버 기준</option><option value="S">SN 기준</option></select></label>'+
+    '<div class="hint">1D 바코드는 항상 제품번호 기준으로 재고를 관리합니다.</div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>저장</button><button class="danger" data-del '+(used?'disabled title="연결된 바코드가 있어 삭제할 수 없습니다"':'')+'>삭제</button><button data-no>취소</button></div>',(el,done)=>{
+      el.querySelector('#ep_unit').value=p.unit; el.querySelector('#ep_track').value=p.track;
+      el.querySelector('[data-no]').onclick=()=>done(null);
+      el.querySelector('[data-ok]').onclick=()=>{
+        const unit=el.querySelector('#ep_unit').value;
+        p.name=el.querySelector('#ep_name').value.trim()||p.name; p.unit=unit; p.pack=unit==='PAC'?Math.max(1,parseInt(el.querySelector('#ep_pack').value)||1):1; p.track=el.querySelector('#ep_track').value;
+        save(); renderParts(); done(true);
+      };
+      el.querySelector('[data-del]').onclick=async()=>{ if(used) return; if(await confirmModal('제품을 삭제할까요?',esc(p.code)+' '+esc(p.name))){ delete S.products[code]; save(); renderParts(); done(true); } };
+    });
+}
+let regCur=null;
+function openReg(p){
+  const reg=S.barcodes.find(b=>b.key===p.key); regCur={p,reg};
+  const prod=reg?S.products[reg.code]:null; const panel=$('regPanel');
+  panel.innerHTML='<span class="tag">'+p.type+'</span><span class="mono"><b>'+esc(p.key)+'</b></span> '+(reg?'<span class="tag ok">이미 등록됨</span>':'<span class="tag no">새 바코드</span>')+
+    (p.type==='2D'?'<div class="hint">SN: <b>'+esc(p.sn||'-')+'</b> · 배치넘버: <b>'+esc(p.batch||'-')+'</b> (출고할 때 기록됩니다)</div>':'')+
+    (p.converted?'<div class="hint bad">한글 입력 상태였습니다. 영문으로 자동 변환했습니다.</div>':'')+
+    (prod?'<div style="margin-top:8px">연결된 제품: <b>'+esc(prod.name)+'</b> ('+esc(prod.code)+')</div>':'')+
+    '<div class="row" style="margin-top:10px"><button class="primary" id="rg_pick">'+(prod?'다른 제품으로 변경':'제품 선택해서 연결')+'</button>'+(reg?'<button class="danger" id="rg_del">연결 해제</button>':'')+'<button id="rg_no">닫기</button></div>';
+  panel.classList.remove('hidden');
+  $('rg_no').onclick=closeReg;
+  if($('rg_del')) $('rg_del').onclick=()=>{ S.barcodes=S.barcodes.filter(b=>b.key!==p.key); save(); renderParts(); toast('연결을 해제했습니다'); closeReg(); };
+  $('rg_pick').onclick=async()=>{
+    const code=await pickProduct('제품 선택','<span class="tag">'+p.type+'</span><span class="mono">'+esc(p.key)+'</span>');
+    if(!code) return;
+    if(reg) reg.code=code; else S.barcodes.push({key:p.key,type:p.type,code});
+    save(); renderParts(); toast('연결했습니다: '+S.products[code].name); closeReg();
+  };
+  $('rg_pick').focus();
+}
+function closeReg(){ regCur=null; $('regPanel').classList.add('hidden'); $('regScan').value=''; $('regScan').focus(); }
+
+/* ======================= 백업 / 복원 ======================= */
+function backup(){
+  download('출고관리백업_'+stamp()+'.json',JSON.stringify(S));
+  S.backupAt=new Date().toISOString(); S.dirty=false;
+  try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
+  renderBackupStat(); toast('백업 파일을 저장했습니다');
+}
+async function restore(file){
+  let j; try{ j=JSON.parse(await file.text()); }catch(e){ await alertModal('읽을 수 없는 파일입니다','JSON 형식이 아닙니다.','bad'); return; }
+  if(Array.isArray(j)) { await legacyImport(j); return; }
+  if(!j||!j.products||!j.barcodes){ await alertModal('읽을 수 없는 파일입니다','이 프로그램의 백업 파일이 아닙니다.','bad'); return; }
+  if(!await confirmModal('백업을 복원할까요?','현재 데이터가 모두 이 백업으로 바뀝니다.<br>부품 '+j.barcodes.length+'개 · 출고 기록 '+(j.log||[]).length+'건','복원')) return;
+  S=j; save(); location.reload();
+}
+async function legacyImport(list){
+  const arr=list.filter(r=>r&&r.key&&r.code8);
+  if(!arr.length){ await alertModal('가져올 데이터가 없습니다','예전 부품 등록 백업 형식이 아닙니다.','bad'); return; }
+  if(!await confirmModal('예전 부품 등록 백업을 불러올까요?',arr.length+'개 바코드를 불러옵니다. 같은 바코드는 건너뜁니다.<br>제품 목록에 없는 제품은 새 제품으로 추가됩니다.','불러오기')) return;
+  let add=0, nw=0;
+  for(const r of arr){
+    const code=ncode(r.code8);
+    if(!S.products[code]){ S.products[code]={code,name:r.product||code,unit:r.unit==='M'?'M':(PAC[code]?'PAC':'PC'),pack:PAC[code]||1,track:r.type==='2D'?(r.track||'N'):'N'}; nw++; }
+    if(!S.barcodes.some(b=>b.key===r.key)){ S.barcodes.push({key:r.key,type:r.type,code}); add++; }
+  }
+  save(); renderParts(); toast('바코드 '+add+'개를 추가했습니다'+(nw?' (새 제품 '+nw+'종)':''),3000);
+}
+
+/* ======================= 탭·이벤트 ======================= */
+function showTab(t){
+  tab=t;
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  ['ship','log','stock','parts'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==t));
+  if(t==='ship'){ renderToday(); renderExportInfo(); }
+  if(t==='log') renderLog();
+  if(t==='stock') renderStock();
+  if(t==='parts') renderParts();
+  setTimeout(focusMain,0);
+}
+$('nav').onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.t!=='ship'&&!await requireAdmin()) return; showTab(b.dataset.t); };
+$('btnLock').onclick=()=>lockAdmin('관리자 모드를 잠갔습니다.');
+['click','keydown'].forEach(ev=>document.addEventListener(ev,admTouch,true));
+$('scan').addEventListener('keydown',e=>{
+  if(e.ctrlKey&&(e.key===']'||e.code==='BracketRight')){ e.preventDefault(); $('scan').value+='\u001d'; return; }
+  if(e.key!=='Enter') return;
+  e.preventDefault(); const v=$('scan').value; $('scan').value='';
+  if(v.trim()) onShipScan(v);
+});
+$('regScan').addEventListener('keydown',e=>{
+  if(e.ctrlKey&&(e.key===']'||e.code==='BracketRight')){ e.preventDefault(); $('regScan').value+='\u001d'; return; }
+  if(e.key!=='Enter') return;
+  e.preventDefault(); const v=$('regScan').value; $('regScan').value='';
+  const p=parseScan(v); if(!p) return;
+  if(/^(https?:\/\/|www\.)/i.test(p.key)){ toast('QR(사이트 주소)입니다. 부품 바코드를 스캔하세요'); return; }
+  openReg(p);
+});
+$('techSel').innerHTML='<option value="">출고자 선택…</option>'+TECHS.map(t=>'<option value="'+t.code+'">'+esc(t.name)+' ('+t.code+')</option>').join('');
+$('techSel').onchange=e=>{ const t=TECHS.find(x=>x.code===e.target.value); if(t){ setTech(t); } else { curTech=null; renderBar(); } focusMain(); };
+$('btnTechOff').onclick=()=>{ curTech=null; renderBar(); focusMain(); };
+$('btnUndo').onclick=()=>{ if(lastEventId&&removeEvent(lastEventId)){ renderToday(); renderExportInfo(); toast('마지막 스캔을 취소했습니다'); } else toast('취소할 스캔이 없습니다'); focusMain(); };
+$('todayBody').onclick=async e=>{ const b=e.target.closest('[data-del]'); if(!b) return; if(!await requireAdmin()) return; if(await confirmModal('이 출고 기록을 삭제할까요?','재고가 되돌아갑니다.','삭제')){ removeEvent(b.dataset.del); renderToday(); renderExportInfo(); } };
+$('btnExport').onclick=async()=>{ if(await requireAdmin()) $('fileTpl').click(); };
+$('fileTpl').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) startExport(f); };
+$('lgBody').onclick=async e=>{ const b=e.target.closest('[data-del]'); if(!b) return; if(!await requireAdmin()) return; if(await confirmModal('이 출고 기록을 삭제할까요?','재고가 되돌아갑니다. 이미 엑셀에 반영된 기록이면 엑셀의 행은 직접 지워야 합니다.','삭제')){ removeEvent(b.dataset.del); renderLog(); } };
+['lgFrom','lgTo','lgTech','lgQ','lgOk'].forEach(id=>$(id).addEventListener('input',renderLog));
+$('lgTech').innerHTML='<option value="">전체 출고자</option>'+TECHS.map(t=>'<option value="'+t.code+'">'+esc(t.name)+'</option>').join('');
+$('btnLogXlsx').onclick=logXlsx;
+$('btnRevert').onclick=async()=>{
+  if(!S.lastExportId){ toast('되돌릴 엑셀 반영이 없습니다'); return; }
+  const n=S.log.filter(e=>e.exportId===S.lastExportId).length;
+  if(await confirmModal('마지막 엑셀 반영을 취소할까요?',n+'건을 다시 "미반영"으로 바꿉니다. (엑셀 파일은 바뀌지 않습니다)','취소하기')){
+    S.log.forEach(e=>{ if(e.exportId===S.lastExportId){ e.exported=false; delete e.exportId; } }); S.lastExportId=null; save(); renderLog(); toast('미반영으로 되돌렸습니다');
+  }
+};
+$('btnBase').onclick=()=>{ stockMode='base'; $('fileStock').click(); };
+$('btnIn').onclick=()=>{ stockMode='in'; $('fileStock').click(); };
+$('fileStock').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) importStock(f,stockMode); };
+$('btnStockXlsx').onclick=stockXlsx;
+['stQ','stOnly'].forEach(id=>$(id).addEventListener('input',renderStock));
+$('inBody').onclick=async e=>{ const b=e.target.closest('[data-undo-in]'); if(!b) return; if(await confirmModal('이 입고를 취소할까요?','재고에서 입고 수량이 빠집니다.','취소하기')){ S.stock.ins=S.stock.ins.filter(i=>i.id!==b.dataset.undoIn); save(); renderStock(); } };
+$('pq').addEventListener('input',renderParts); $('bq').addEventListener('input',renderParts);
+$('pBody').onclick=e=>{ const b=e.target.closest('[data-edit]'); if(b) editProduct(b.dataset.edit); };
+$('bBody').onclick=async e=>{ const b=e.target.closest('[data-bdel]'); if(!b) return; if(await confirmModal('바코드 연결을 삭제할까요?',esc(b.dataset.bdel),'삭제')){ S.barcodes=S.barcodes.filter(x=>x.key!==b.dataset.bdel); save(); renderParts(); } };
+$('btnAddProd').onclick=async()=>{ const c=await newProductModal(); if(c){ renderParts(); toast('제품을 추가했습니다'); } };
+$('btnBackup').onclick=backup;
+$('btnPw').onclick=changeAdminPw;
+$('btnRestore').onclick=()=>{ $('fileBk').dataset.m='restore'; $('fileBk').click(); };
+$('btnLegacy').onclick=()=>{ $('fileBk').dataset.m='legacy'; $('fileBk').click(); };
+$('fileBk').onchange=async e=>{ const f=e.target.files[0]; const m=e.target.dataset.m; e.target.value=''; if(!f) return;
+  if(m==='legacy'){ try{ await legacyImport(JSON.parse(await f.text())); }catch(err){ await alertModal('읽을 수 없는 파일입니다','JSON 형식이 아닙니다.','bad'); } } else restore(f); };
+document.addEventListener('click',e=>{
+  if(document.querySelector('.ov')) return;
+  if(/^(INPUT|BUTTON|SELECT|TEXTAREA|SUMMARY|OPTION)$/.test(e.target.tagName)||e.target.closest('details,table,nav')) return;
+  focusMain();
+});
+setInterval(tick,500);
+renderBar(); renderToday(); renderExportInfo(); renderBackupStat(); renderAdm();
+setResult('', '<span class="sub">출고자 QR을 먼저 스캔한 뒤 부품 바코드를 스캔하세요.</span>');
+$('scan').focus();
+</script>
+</body>
+</html>

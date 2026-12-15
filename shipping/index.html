@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>출고 내역</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--text:#18222e;--sub:#667385;--pri:#1f6feb;--ok:#1a7f37}
+*{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px 14px 50px}h1{font-size:19px;margin:0 0 4px}.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,select{font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text)}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{flex:1;min-width:110px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fafbfc}.stat b{display:block;font-size:22px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-size:12px;white-space:nowrap}
+td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-all}.okrow{background:#f0faf2}.tag{font-size:12px;padding:1px 8px;border-radius:9px;background:#eef1f5;color:var(--sub)}.tag.ok{background:#dafbe1;color:var(--ok)}
+#err{color:#cf222e}
+</style></head><body><div class="wrap">
+<h1>출고 내역</h1><div class="sub" id="upd">불러오는 중…</div><div id="err"></div>
+<div class="card"><div class="stats" id="stats"></div></div>
+<div class="card"><div class="row">
+<label class="sub">시작일 <input id="f" type="date"></label><label class="sub">종료일 <input id="t" type="date"></label>
+<select id="who"><option value="">전체 출고자</option></select>
+<select id="ok"><option value="">확인 전체</option><option value="n">미확인</option><option value="y">확인됨</option></select>
+<input id="q" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:200px;flex:1"></div></div>
+<div class="card" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
+<table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th></tr></thead><tbody id="body"></tbody></table></div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D=[];
+function rows(){const f=$('f').value,t=$('t').value,w=$('who').value,o=$('ok').value,q=$('q').value.trim().toUpperCase();
+ return D.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)&&(!w||e.tech===w)&&(!o||(o==='y')===e.ok)&&(!q||[e.code,e.name,e.batch,e.sn].join(' ').toUpperCase().includes(q)))
+ .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));}
+function draw(){const r=rows(),n=r.filter(e=>e.ok).length;
+ $('stats').innerHTML=`<div class="stat">전체<b>${D.length}</b></div><div class="stat">확인됨<b>${D.filter(e=>e.ok).length}</b></div><div class="stat">미확인<b>${D.filter(e=>!e.ok).length}</b></div>`;
+ $('sum').textContent=`${r.length}건 (확인 ${n} · 미확인 ${r.length-n})`+(r.length>500?' · 최근 500건만 표시':'');
+ $('body').innerHTML=r.slice(0,500).map(e=>`<tr class="${e.ok?'okrow':''}"><td>${e.ok?'<span class="tag ok" title="'+esc(e.okAt?new Date(e.okAt).toLocaleString('ko-KR'):'')+'">✔ 확인</span>':'<span class="tag">미확인</span>'}</td><td>${e.date}</td><td>${e.time}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`).join('')||'<tr><td colspan="9" class="sub">내역이 없습니다.</td></tr>';}
+fetch('data.json?'+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{D=j.events||[];
+ $('upd').textContent='마지막 갱신: '+new Date(j.updatedAt).toLocaleString('ko-KR')+' · 읽기 전용';
+ [...new Set(D.map(e=>e.tech))].sort().forEach(n=>{const o=document.createElement('option');o.value=o.textContent=n;$('who').appendChild(o)});draw();})
+ .catch(e=>{$('upd').textContent='';$('err').textContent='data.json을 불러오지 못했습니다. 관리자가 아직 게시하지 않았을 수 있습니다.';});
+['f','t','who','ok','q'].forEach(i=>$(i).addEventListener('input',()=>D.length&&draw()));
+</script></body></html>
