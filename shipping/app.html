@@ -268,7 +268,7 @@ function parseScan(raw){
 /* ======================= 상태 ======================= */
 const KEY='ship_app_v1';
 let S=loadState();
-let curTech=null, lastAct=0, lastEventId=null, tab='ship';
+let curTech=null, lastAct=0, lastEventId=null, lastScan=null, tab='ship';
 
 function defaultState(){
   const products={};
@@ -541,7 +541,10 @@ async function onShipScan(raw){
   }
   const now=new Date();
   const ev={id:uid(),ts:now.toISOString(),date:localDate(now),tech:curTech.name,techCode:curTech.code,code:prod.code,name:prod.name,unit:prod.unit,pack:prod.pack,qty,pcQty,batch,sn,barcode:p.key,type:p.type,exported:false};
-  S.log.push(ev); lastEventId=ev.id; save();
+  const ex=S.log.find(e=>!e.exported&&e.date===ev.date&&e.techCode===ev.techCode&&e.code===ev.code&&e.unit===ev.unit&&nk(e.batch)===nk(ev.batch)&&nk(e.sn)===nk(ev.sn));
+  if(ex){ ex.qty=Math.round((ex.qty+qty)*1000)/1000; ex.pcQty=Math.round((pcOf(ex)+pcQty)*1000)/1000; lastScan={id:ex.id,qty,pcQty}; }
+  else { S.log.push(ev); lastScan={id:ev.id,qty,pcQty}; }
+  lastEventId=lastScan.id; save();
   const sameCount=S.log.filter(e=>e.date===ev.date&&e.tech===ev.tech&&e.code===ev.code&&nk(e.batch)===nk(ev.batch)&&nk(e.sn)===nk(ev.sn)).reduce((s,e)=>s+e.qty,0);
   let sub=(prod.unit==='PAC'?'1 PAC = '+prod.pack+' PC 차감 · ':'')+'오늘 '+esc(curTech.name)+' 누적 '+fmtN(sameCount)+' '+prod.unit;
   if(S.stock.baselineAt) sub+=' · 남은 재고 '+fmtN(availFor(prod.code,mode,nk(batch),nk(sn)))+' '+(prod.unit==='M'?'M':'PC');
@@ -1109,7 +1112,13 @@ $('regScan').addEventListener('keydown',e=>{
 $('techSel').innerHTML='<option value="">출고자 선택…</option>'+TECHS.map(t=>'<option value="'+t.code+'">'+esc(t.name)+' ('+t.code+')</option>').join('');
 $('techSel').onchange=e=>{ const t=TECHS.find(x=>x.code===e.target.value); if(t){ setTech(t); } else { curTech=null; renderBar(); } focusMain(); };
 $('btnTechOff').onclick=()=>{ curTech=null; renderBar(); focusMain(); };
-$('btnUndo').onclick=()=>{ if(lastEventId&&removeEvent(lastEventId)){ renderToday(); renderExportInfo(); toast('마지막 스캔을 취소했습니다'); } else toast('취소할 스캔이 없습니다'); focusMain(); };
+$('btnUndo').onclick=()=>{
+  const ls=lastScan, e=ls&&S.log.find(x=>x.id===ls.id);
+  if(!e||e.exported){ toast('취소할 스캔이 없습니다'); focusMain(); return; }
+  if(e.qty>ls.qty+1e-9){ e.qty=Math.round((e.qty-ls.qty)*1000)/1000; e.pcQty=Math.round((pcOf(e)-ls.pcQty)*1000)/1000; save(); }
+  else removeEvent(e.id);
+  lastScan=null; lastEventId=null; renderToday(); renderExportInfo(); toast('마지막 스캔을 취소했습니다'); focusMain();
+};
 $('todayBody').onclick=async e=>{ const b=e.target.closest('[data-del]'); if(!b) return; if(!await requireAdmin()) return; if(await confirmModal('이 출고 기록을 삭제할까요?','재고가 되돌아갑니다.','삭제')){ removeEvent(b.dataset.del); renderToday(); renderExportInfo(); } };
 $('btnExport').onclick=async()=>{ if(await requireAdmin()) $('fileTpl').click(); };
 $('fileTpl').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) startExport(f); };
