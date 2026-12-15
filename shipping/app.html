@@ -410,7 +410,7 @@ function askSnBatch(prod){
     (ns?'<label>SN (Serial no.)<input type="text" id="sb_sn" autocomplete="off"></label>':'')+(nb?'<label>배치넘버 (Batch)<input type="text" id="sb_b" autocomplete="off"></label>':'')+
     '<div id="sb_err" class="bad" style="margin-top:6px"></div><div class="row" style="margin-top:14px"><button class="primary" data-ok>입력 완료</button><button data-no>취소 (출고 안 함)</button></div>',(el,done)=>{
       const f=el.querySelector('#sb_sn')||el.querySelector('#sb_b'); f.focus();
-      const ok=()=>{ const sn=ns?fixHangul(el.querySelector('#sb_sn').value.trim()):'', b=nb?fixHangul(el.querySelector('#sb_b').value.trim()):'';
+      const ok=()=>{ const sn=ns?fixHangul(el.querySelector('#sb_sn').value.trim()).toUpperCase():'', b=nb?fixHangul(el.querySelector('#sb_b').value.trim()).toUpperCase():'';
         if((ns&&!sn)||(nb&&!b)){ el.querySelector('#sb_err').textContent=need+'을(를) 모두 입력해야 출고할 수 있습니다.'; return; } done({sn,batch:b}); };
       el.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const sb=el.querySelector('#sb_sn'),bb=el.querySelector('#sb_b'); if(sb&&bb&&document.activeElement===sb&&!bb.value){ bb.focus(); } else ok(); } };
       el.querySelector('[data-ok]').onclick=ok; el.querySelector('[data-no]').onclick=()=>done(null);
