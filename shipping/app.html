@@ -138,6 +138,7 @@ details summary{cursor:pointer;color:var(--pri)}
         <button id="btnIn">입고 파일 불러오기</button>
         <button id="btnStockXlsx">현재 재고 엑셀로 저장</button>
         <input id="fileStock" type="file" accept=".xlsx,.csv" class="hidden">
+        <label style="margin-left:8px"><input type="checkbox" id="allowNeg"> 재고가 부족해도 출고 허용 (마이너스로 기록)</label>
       </div>
       <div class="hint" style="margin-top:8px">재고 파일은 열 이름이 <b>Material(제품번호)·Serial no.(SN)·Batch(배치)·Quantity(수량)</b> 형태이면 됩니다. 수량은 낱개(PC) 기준입니다. 재고조사 파일을 불러오기 전까지는 재고 부족 차단이 꺼져 있습니다.</div>
     </div>
@@ -523,9 +524,13 @@ async function onShipScan(raw){
     qty=q; touch();
   }
   const pcQty=prod.unit==='PAC'?qty*prod.pack:qty;
+  let negNote='';
   if(S.stock.baselineAt){
     const av=availFor(prod.code,mode,nk(batch),nk(sn));
-    if(pcQty>av+1e-9){
+    if(pcQty>av+1e-9 && S.allowNeg){
+      negNote='재고 부족 — 출고 후 재고 '+fmtN(Math.round((av-pcQty)*1000)/1000)+' '+(prod.unit==='M'?'M':'PC')+' (마이너스로 기록됩니다)';
+      beep(false);
+    } else if(pcQty>av+1e-9){
       let extra='';
       if(mode==='S'||mode==='B'){
         const d=detailMap(prod.code,mode).filter(x=>x.q>0);
@@ -549,10 +554,12 @@ async function onShipScan(raw){
   const sameCount=S.log.filter(e=>e.date===ev.date&&e.tech===ev.tech&&e.code===ev.code&&nk(e.batch)===nk(ev.batch)&&nk(e.sn)===nk(ev.sn)).reduce((s,e)=>s+e.qty,0);
   let sub=(prod.unit==='PAC'?'1 PAC = '+prod.pack+' PC 차감 · ':'')+'오늘 '+esc(curTech.name)+' 누적 '+fmtN(sameCount)+' '+prod.unit;
   if(S.stock.baselineAt) sub+=' · 남은 재고 '+fmtN(availFor(prod.code,mode,nk(batch),nk(sn)))+' '+(prod.unit==='M'?'M':'PC');
+  if(negNote) sub='<span class="bad"><b>'+negNote+'</b></span><br>'+sub;
   if(p.guessed) sub+='<br><span class="bad">구분 문자 없이 SN과 배치넘버를 추정해서 나눴습니다. 값을 확인하세요.</span>';
   if(p.converted) sub+='<br><span class="bad">한글 입력 상태였습니다. 영문으로 자동 변환했습니다.</span>';
-  setResult('ok','✔ <b>'+esc(prod.name)+'</b> ('+esc(prod.code)+') '+fmtN(qty)+' '+esc(prod.unit)+(batch?' · 배치 '+esc(batch):'')+(sn?' · SN '+esc(sn):''),sub);
-  beep(true); renderToday(); renderExportInfo();
+  setResult(negNote?'warn':'ok','✔ <b>'+esc(prod.name)+'</b> ('+esc(prod.code)+') '+fmtN(qty)+' '+esc(prod.unit)+(batch?' · 배치 '+esc(batch):'')+(sn?' · SN '+esc(sn):''),sub);
+  if(!negNote) beep(true);
+  renderToday(); renderExportInfo();
 }
 function removeEvent(id){
   const i=S.log.findIndex(e=>e.id===id); if(i<0) return false;
@@ -865,7 +872,8 @@ async function importStock(file,mode){
 }
 function renderStock(){
   const st=S.stock, on=!!st.baselineAt;
-  $('stInfo').innerHTML=on?'<span class="tag ok">재고 차단 켜짐</span> 재고조사 기준: <b>'+new Date(st.baselineAt).toLocaleString('ko-KR')+'</b> · 파일 '+esc(st.baseFile)+' · '+st.base.length+'행':'<span class="tag no">재고 차단 꺼짐</span> 재고조사 파일을 불러오면 재고 부족 시 출고가 막힙니다.';
+  $('allowNeg').checked=!!S.allowNeg;
+  $('stInfo').innerHTML=on?(S.allowNeg?'<span class="tag pac">부족해도 출고 허용 (마이너스 기록)</span>':'<span class="tag ok">재고 차단 켜짐</span>')+' 재고조사 기준: <b>'+new Date(st.baselineAt).toLocaleString('ko-KR')+'</b> · 파일 '+esc(st.baseFile)+' · '+st.base.length+'행':'<span class="tag no">재고 차단 꺼짐</span> 재고조사 파일을 불러오면 재고 부족 시 출고가 막힙니다.';
   const q=ncode($('stQ').value), only=$('stOnly').checked;
   const items=Object.values(S.products).filter(p=>(!q||ncode(p.code).includes(q)||ncode(p.name).includes(q))).sort((a,b)=>a.code<b.code?-1:1);
   const out=[];
@@ -1176,6 +1184,7 @@ $('btnBase').onclick=()=>{ stockMode='base'; $('fileStock').click(); };
 $('btnIn').onclick=()=>{ stockMode='in'; $('fileStock').click(); };
 $('fileStock').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) importStock(f,stockMode); };
 $('btnStockXlsx').onclick=stockXlsx;
+$('allowNeg').onchange=async e=>{ const on=e.target.checked; if(!await requireAdmin()){ e.target.checked=!on; return; } S.allowNeg=on; save(); renderStock(); toast(on?'재고가 부족해도 출고됩니다 (마이너스 기록)':'재고가 부족하면 출고를 막습니다',3000); };
 ['stQ','stOnly'].forEach(id=>$(id).addEventListener('input',renderStock));
 $('inBody').onclick=async e=>{ const b=e.target.closest('[data-undo-in]'); if(!b) return; if(await confirmModal('이 입고를 취소할까요?','재고에서 입고 수량이 빠집니다.','취소하기')){ S.stock.ins=S.stock.ins.filter(i=>i.id!==b.dataset.undoIn); save(); renderStock(); } };
 $('pq').addEventListener('input',renderParts); $('bq').addEventListener('input',renderParts);
