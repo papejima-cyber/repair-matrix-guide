@@ -121,6 +121,7 @@ details summary{cursor:pointer;color:var(--pri)}
         <button id="btnRevert">마지막 엑셀 반영 취소</button>
         <button id="btnOkAll">표시된 항목 모두 확인</button>
         <button id="btnWeb" class="primary">웹에 게시</button>
+        <label class="hint"><input type="checkbox" id="autoPub"> 5분마다 자동 게시</label>
       </div>
       <div class="hint" id="lgSum" style="margin-bottom:6px"></div>
       <div style="overflow-x:auto"><div class="hint" style="margin-bottom:6px">행을 <b>더블 클릭</b>하거나 체크하면 확인 처리됩니다. 확인 내용은 「웹에 게시」를 눌러야 웹에 반영됩니다. <span id="pubInfo"></span></div><table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>단위</th><th>PC 환산</th><th>배치번호</th><th>SN</th><th>엑셀</th><th></th></tr></thead><tbody id="lgBody"></tbody></table></div>
@@ -901,7 +902,8 @@ function renderLog(){
   const rows=logFiltered();
   const tot={}; rows.forEach(e=>{ tot[e.unit]=(tot[e.unit]||0)+e.qty; });
   const nOk=rows.filter(e=>e.ok).length;
-  $('pubInfo').textContent=S.pubAt?'마지막 웹 게시: '+new Date(S.pubAt).toLocaleString('ko-KR'):'아직 웹에 게시한 적 없음';
+  $('pubInfo').textContent=(S.pubAt?'마지막 웹 게시: '+new Date(S.pubAt).toLocaleString('ko-KR'):'아직 웹에 게시한 적 없음')+(S.autoPub?' · 자동 게시 켜짐(이 화면을 열어 둔 동안 5분마다)':'')+(S.autoErr?' · 자동 게시 실패: '+S.autoErr:'');
+  $('autoPub').checked=!!S.autoPub;
   $('lgSum').textContent=rows.length+'건 (확인 '+nOk+' · 미확인 '+(rows.length-nOk)+') · '+Object.entries(tot).map(([u,v])=>u+' '+fmtN(v)).join(' · ');
   $('lgBody').innerHTML=rows.slice(0,500).map(e=>'<tr class="lg'+(e.ok?' okrow':'')+'" data-id="'+e.id+'"><td><input type="checkbox" data-ok="'+e.id+'"'+(e.ok?' checked':'')+' title="'+(e.ok?'확인 '+new Date(e.okAt).toLocaleString('ko-KR'):'미확인')+'"></td><td>'+e.date+'</td><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+'</td><td>'+esc(e.unit)+'</td><td class="num">'+fmtN(pcOf(e))+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">반영</span>':'<span class="tag">미반영</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="13" class="hint">기록이 없습니다.</td></tr>';
 }
@@ -970,13 +972,30 @@ async function webPublish(){
   try{
     toast('게시 중…',60000);
     await ghPublish(res.cfg,res.tk,text);
-    S.gh=res.cfg; S.pubAt=new Date().toISOString(); try{ localStorage.setItem(GHTK,res.tk); }catch(e){}
+    S.gh=res.cfg; S.pubAt=new Date().toISOString(); S.pubSig=JSON.stringify(webPayload().events); S.autoErr=''; try{ localStorage.setItem(GHTK,res.tk); }catch(e){}
     save(); renderLog();
     await alertModal('웹에 게시했습니다','GitHub Pages에는 반영까지 보통 1~2분 걸립니다.');
   }catch(e){ await alertModal('게시하지 못했습니다',esc(e.message||String(e)),'bad'); }
   finally{ $('toast').classList.remove('show'); }
 }
 $('btnWeb').onclick=webPublish;
+let pubBusy=false;
+async function autoPub(){
+  if(!S.autoPub||!S.gh||!ghGet()||pubBusy) return;
+  const p=webPayload(), sig=JSON.stringify(p.events);
+  if(sig===S.pubSig) return;
+  pubBusy=true;
+  try{ await ghPublish(S.gh,ghGet(),JSON.stringify(p)); S.pubAt=new Date().toISOString(); S.pubSig=sig; S.autoErr=''; }
+  catch(e){ S.autoErr=(e&&e.message)||String(e); }
+  finally{ pubBusy=false; save(); if(tab==='log') renderLog(); }
+}
+$('autoPub').onchange=async e=>{
+  const on=e.target.checked;
+  if(!await requireAdmin()){ e.target.checked=!on; return; }
+  if(on&&(!S.gh||!ghGet())){ e.target.checked=false; toast('먼저 「웹에 게시」로 저장소와 토큰을 한 번 설정하세요',3500); return; }
+  S.autoPub=on; save(); if(on) autoPub(); renderLog();
+};
+setInterval(autoPub,5*60*1000);
 
 /* ======================= 부품·제품 탭 ======================= */
 function renderParts(){
