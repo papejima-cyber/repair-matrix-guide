@@ -53,8 +53,8 @@ input,select{font-size:15px;padding:8px 10px;border:1px solid var(--line);border
 #barFill.low{background:var(--amber)}
 .scancard{border-left:6px solid var(--scan)}
 .scanwrap{position:relative}
-#scanIco{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--scan);pointer-events:none}
-#scan{width:100%;font-size:24px;padding:14px 180px 14px 58px;border:2px solid var(--line);border-radius:6px;outline:none}
+#scanIco{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--scan);pointer-events:none}
+#scan{width:100%;font-size:24px;padding:14px 180px 14px 66px;border:2px solid var(--line);border-radius:6px;outline:none}
 #scan:focus{border-color:var(--scan)}
 #btnSearchShip{position:absolute;right:10px;top:50%;transform:translateY(-50%);padding:8px 12px}
 #res{margin-top:10px;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:6px;border:1px solid var(--line);border-left:6px solid #b8c2cb;background:#fafbfc;min-height:56px}
@@ -151,7 +151,7 @@ details summary{cursor:pointer;color:var(--pri)}
     </div>
     <div class="card scancard">
       <div class="scanwrap">
-        <svg id="scanIco" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5v14M6.5 5v14M10 5v14M13.5 5v14M16 5v14M19.5 5v14M21 5v14" stroke-width="1.6"/><path d="M3 5v14M10 5v14M16 5v14" stroke-width="2.6"/></svg>
+        <svg id="scanIco" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13V6a2 2 0 0 1 2-2h7"/><path d="M27 4h7a2 2 0 0 1 2 2v7"/><path d="M36 27v7a2 2 0 0 1-2 2h-7"/><path d="M13 36H6a2 2 0 0 1-2-2v-7"/></g><g fill="#16202a"><rect x="10" y="11" width="2" height="18"/><rect x="14" y="11" width="1.4" height="18"/><rect x="17" y="11" width="3" height="18"/><rect x="21.6" y="11" width="1.4" height="18"/><rect x="24.6" y="11" width="2.4" height="18"/><rect x="28.4" y="11" width="1.6" height="18"/></g><rect x="6" y="19" width="28" height="2" rx="1" fill="currentColor"/></svg>
         <input id="scan" type="text" autocomplete="off" placeholder="바코드를 스캔하세요">
         <button id="btnSearchShip">검색해서 출고</button>
       </div>
