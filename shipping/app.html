@@ -67,7 +67,7 @@ details summary{cursor:pointer;color:var(--pri)}
 <body>
 <div class="wrap">
   <header>
-    <h1>출고 관리</h1>
+    <h1>출고 관리 <small style="font-size:11px;color:var(--sub);font-weight:400">v3 (수량 합산)</small></h1>
     <nav id="nav">
       <button data-t="ship" class="on">출고</button>
       <button data-t="log">기록</button>
@@ -120,6 +120,7 @@ details summary{cursor:pointer;color:var(--pri)}
         <button id="btnLogXlsx">기록 엑셀로 저장</button>
         <button id="btnRevert">마지막 엑셀 반영 취소</button>
         <button id="btnOkAll">표시된 항목 모두 확인</button>
+        <button id="btnMerge">같은 항목 합치기</button>
         <button id="btnWeb" class="primary">웹에 게시</button>
         <label class="hint"><input type="checkbox" id="autoPub"> 5분마다 자동 게시</label>
       </div>
@@ -932,6 +933,22 @@ $('btnOkAll').onclick=async()=>{
   if(!await requireAdmin()) return;
   if(!await confirmModal('표시된 항목을 모두 확인 처리할까요?',rows.length+'건을 확인 처리합니다.','모두 확인')) return;
   const t=new Date().toISOString(); rows.forEach(e=>{ e.ok=true; e.okAt=t; }); save(); renderLog();
+};
+$('btnMerge').onclick=async()=>{
+  if(!await requireAdmin()) return;
+  const m=new Map(), drop=new Set();
+  for(const e of S.log){
+    if(e.exported) continue;
+    const k=[e.date,e.techCode,e.code,e.unit,nk(e.batch),nk(e.sn)].join('|'), t=m.get(k);
+    if(!t){ m.set(k,e); continue; }
+    t.qty=Math.round((t.qty+e.qty)*1000)/1000; t.pcQty=Math.round((pcOf(t)+pcOf(e))*1000)/1000;
+    if(new Date(e.ts)<new Date(t.ts)) t.ts=e.ts;
+    t.ok=!!(t.ok&&e.ok); if(!t.ok) delete t.okAt;
+    drop.add(e.id);
+  }
+  if(!drop.size){ toast('합칠 항목이 없습니다'); return; }
+  if(!await confirmModal('같은 항목을 합칠까요?',drop.size+'개 줄이 같은 날·같은 출고자·같은 부품의 다른 줄에 합쳐집니다. 시각은 가장 이른 시각으로 남습니다. 엑셀에 이미 반영한 줄은 합치지 않습니다.','합치기')) return;
+  S.log=S.log.filter(e=>!drop.has(e.id)); lastScan=null; save(); renderLog(); renderToday(); renderExportInfo(); toast(drop.size+'개 줄을 합쳤습니다',3000);
 };
 const GHTK='ship_gh_token';
 const ghGet=()=>{ try{ return localStorage.getItem(GHTK)||''; }catch(e){ return ''; } };
