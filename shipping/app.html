@@ -97,7 +97,7 @@ details summary{cursor:pointer;color:var(--pri)}
         <b>오늘 출고 내역</b>
         <span class="row"><button id="btnUndo">마지막 스캔 취소</button></span>
       </div>
-      <div style="overflow-x:auto"><table><thead><tr><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th><th>엑셀</th><th></th></tr></thead><tbody id="todayBody"></tbody></table></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th><th>엑셀 입력</th><th></th></tr></thead><tbody id="todayBody"></tbody></table></div>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between">
@@ -118,14 +118,14 @@ details summary{cursor:pointer;color:var(--pri)}
         <input id="lgQ" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:220px">
         <label class="hint">확인 <select id="lgOk"><option value="">전체</option><option value="n">미확인</option><option value="y">확인됨</option></select></label>
         <button id="btnLogXlsx">기록 엑셀로 저장</button>
-        <button id="btnRevert">마지막 엑셀 반영 취소</button>
+        <button id="btnRevert">마지막 엑셀 입력 취소</button>
         <button id="btnOkAll">표시된 항목 모두 확인</button>
         <button id="btnMerge">같은 항목 합치기</button>
         <button id="btnWeb" class="primary">웹에 게시</button>
         <label class="hint"><input type="checkbox" id="autoPub"> 5분마다 자동 게시</label>
       </div>
       <div class="hint" id="lgSum" style="margin-bottom:6px"></div>
-      <div style="overflow-x:auto"><div class="hint" style="margin-bottom:6px">행을 <b>더블 클릭</b>하거나 체크하면 확인 처리됩니다. 확인 내용은 「웹에 게시」를 눌러야 웹에 반영됩니다. <span id="pubInfo"></span></div><table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>단위</th><th>PC 환산</th><th>배치번호</th><th>SN</th><th>엑셀</th><th></th></tr></thead><tbody id="lgBody"></tbody></table></div>
+      <div style="overflow-x:auto"><div class="hint" style="margin-bottom:6px">행을 <b>더블 클릭</b>하거나 체크하면 확인 처리됩니다. 확인 내용은 「웹에 게시」를 눌러야 웹에 반영됩니다. <span id="pubInfo"></span></div><table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>단위</th><th>PC 환산</th><th>배치번호</th><th>SN</th><th>엑셀 입력</th><th></th></tr></thead><tbody id="lgBody"></tbody></table></div>
     </div>
   </section>
 
@@ -568,13 +568,13 @@ function removeEvent(id){
 function renderToday(){
   const td=localDate();
   const rows=S.log.filter(e=>e.date===td).slice().reverse().slice(0,60);
-  $('todayBody').innerHTML=rows.map(e=>'<tr><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+' '+esc(e.unit)+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">반영</span>':'<span class="tag">미반영</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="9" class="hint">오늘 출고 내역이 없습니다.</td></tr>';
+  $('todayBody').innerHTML=rows.map(e=>'<tr><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+' '+esc(e.unit)+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">입력됨</span>':'<span class="tag">미입력</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="9" class="hint">오늘 출고 내역이 없습니다.</td></tr>';
 }
 function renderExportInfo(){
   const pend=S.log.filter(e=>!e.exported);
   const rows=groupPending().length;
-  $('exInfo').textContent='아직 엑셀에 넣지 않은 출고 '+pend.length+'건 (엑셀 '+rows+'행)';
-  $('btnExport').disabled=!pend.length;
+  $('exInfo').textContent='아직 엑셀에 넣지 않은 출고 '+pend.length+'건 (엑셀 '+rows+'행) · 이미 넣은 행의 확인 표시도 이때 함께 갱신됩니다';
+  $('btnExport').disabled=!pend.length&&!S.log.some(e=>e.exported&&e.exportRow>0);
 }
 
 /* ======================= 엑셀 양식에 추가 ======================= */
@@ -687,11 +687,31 @@ function patchRow(xml,n,spec){
   set('J',mkStr('J'+n,st('J',null),spec.J));
   set('K',mkNum('K'+n,st('K',null),spec.K));
   if(spec.L) set('L',mkStr('L'+n,'153',spec.L));
+  if(spec.S) set('S',mkStr('S'+n,null,spec.S));
   if(get('E')) set('E',withCached(get('E'),spec.E));
   if(get('G')) set('G',withCached(get('G'),spec.G));
   const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
-  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,12)+'"');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,spec.S?19:12)+'"');
   return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+function setRowCell(xml,n,col,val,defStyle){
+  const m=rowRe(n).exec(xml); if(!m) return xml;
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const map=new Map(splitCells(rm[2]).map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const ex=map.get(col), st=ex&&cStyle(ex)!=null?cStyle(ex):defStyle;
+  if(val===''){ if(!ex) return xml; map.set(col,'<c r="'+col+n+'"'+(st!=null?' s="'+st+'"':'')+'/>'); }
+  else map.set(col,mkStr(col+n,st,val));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,colIdx(col))+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+function cellText(xml,n,col,sst){
+  const m=rowRe(n).exec(xml); if(!m) return null;
+  const c=splitCells(m[0]).find(x=>x.ref===col+n); if(!c) return '';
+  const a=tagAttrs(c.xml.slice(0,c.xml.indexOf('>')+1));
+  if(a.t==='inlineStr') return (c.xml.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join('');
+  const v=/<v>([\s\S]*?)<\/v>/.exec(c.xml); if(!v) return '';
+  return a.t==='s'?(sst[+v[1]]||''):xmlUnesc(v[1]);
 }
 function ensureSnHeader(xml){
   const m=rowRe(8).exec(xml); if(!m) return xml;
@@ -705,11 +725,21 @@ function ensureSnHeader(xml){
   const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,12)+'"');
   return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
 }
-async function patchWorkbook(z,sheetPath,specs,startRow){
+async function patchWorkbook(z,sheetPath,specs,startRow,updates){
   let xml=await entryText(z,sheetPath);
   if(!xml) throw new Error('시트를 읽을 수 없습니다.');
   xml=ensureSnHeader(xml);
+  { const m8=rowRe(8).exec(xml);
+    if(m8){ const sc=splitCells(m8[0]).find(c=>c.ref==='S8'); if(!sc||!/<v>|<is>/.test(sc.xml)){ const lc=splitCells(m8[0]).find(c=>c.ref==='L8'); xml=setRowCell(xml,8,'S','확인',lc?cStyle(lc.xml):null); } } }
+  let sst=[]; const ssx=await entryText(z,'xl/sharedStrings.xml');
+  if(ssx) sst=(ssx.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
   specs.forEach((sp,i)=>{ xml=patchRow(xml,startRow+i,sp); });
+  let upd=0, skip=[];
+  for(const u of (updates||[])){
+    const f=cellText(xml,u.row,'F',sst);
+    if(f==null||nk(f)!==nk(u.code)){ skip.push(u.row); continue; }
+    xml=setRowCell(xml,u.row,'S',u.text,null); upd++;
+  }
   const changed=new Map();
   changed.set(sheetPath,te.encode(xml));
   const ct=await entryText(z,'[Content_Types].xml');
@@ -724,12 +754,17 @@ async function patchWorkbook(z,sheetPath,specs,startRow){
       out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:8,time:e.time,date:e.date,crc:crc32(raw),usize:raw.length,data});
     } else out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:e.method,time:e.time,date:e.date,crc:e.crc,usize:e.usize,data:rawData(z,e)});
   }
-  return writeZip(out);
+  return {blob:writeZip(out),upd,skip};
+}
+function okText(evs){
+  if(!evs.length||!evs.every(e=>e.ok)) return '';
+  const last=evs.map(e=>e.okAt).filter(Boolean).sort().pop(), by=evs.map(e=>e.okBy).filter(Boolean).pop();
+  return '확인 '+(last?localDate(new Date(last)):'')+(by?' '+by:'');
 }
 function rowSpecs(groups){
   return groups.map(g=>{
     const prod=S.products[g.code]||{};
-    return {C:dateSerial(g.date),D:g.tech,E:g.techCode,F:g.code,G:prod.name||g.name,H:g.qty,I:g.batch||'',J:g.unit,K:g.unit==='PAC'?g.pack:1,L:g.sn||''};
+    return {C:dateSerial(g.date),D:g.tech,E:g.techCode,F:g.code,G:prod.name||g.name,H:g.qty,I:g.batch||'',J:g.unit,K:g.unit==='PAC'?g.pack:1,L:g.sn||'',S:okText(S.log.filter(e=>g.ids.includes(e.id)))};
   });
 }
 async function startExport(file){
@@ -737,6 +772,7 @@ async function startExport(file){
   try{ z=readZip(await file.arrayBuffer()); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
   let sheets; try{ sheets=await workbookSheets(z); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
   const groups=groupPending(), specs=rowSpecs(groups);
+  const updFor=name=>{ const m=new Map(); S.log.forEach(e=>{ if(e.exported&&e.exportRow>0&&e.exportSheet===name){ const a=m.get(e.exportRow)||{row:e.exportRow,code:e.code,evs:[]}; a.evs.push(e); m.set(e.exportRow,a); } }); return [...m.values()].map(u=>({row:u.row,code:u.code,text:okText(u.evs)})); };
   const infoOf=async path=>analyzeSheet(await entryText(z,path));
   const res=await modal('<h3>엑셀 양식에 추가</h3><label>시트<select id="ex_sheet">'+sheets.map((s,i)=>'<option value="'+i+'">'+esc(s.name)+'</option>').join('')+'</select></label><div id="ex_info" style="margin-top:10px"></div>'+
     '<div class="row" style="margin-top:14px"><button class="primary" id="ex_ok">추가하고 파일 저장</button><button id="ex_no">취소</button></div>',(el,done)=>{
@@ -745,8 +781,8 @@ async function startExport(file){
         const sh=sheets[+el.querySelector('#ex_sheet').value];
         const a=await infoOf(sh.path); cur={sh,a};
         const room=a.maxRow-a.lastRow;
-        el.querySelector('#ex_info').innerHTML='마지막 입력 행: <b>'+a.lastRow+'행 (No.'+a.lastNo+')</b><br>새 출고 <b>'+specs.length+'행</b>을 <b>'+a.nextRow+'행 (No.'+(a.nextNo||'?')+')</b>부터 넣습니다.<br>표 끝까지 남은 행: '+room+'행'+(room<specs.length?'<br><b class="bad">남은 행이 부족합니다. 양식의 행을 늘린 뒤 다시 시도하세요.</b>':'')+'<div class="hint" style="margin-top:6px">제품명·SAP 창고는 양식의 수식을 그대로 쓰고, 단위(UoM)·포장내수량은 값으로 입력합니다. SN은 L열에 들어갑니다.</div>';
-        el.querySelector('#ex_ok').disabled=!specs.length||room<specs.length||!a.lastRow;
+        el.querySelector('#ex_info').innerHTML='마지막 입력 행: <b>'+a.lastRow+'행 (No.'+a.lastNo+')</b><br>새 출고 <b>'+specs.length+'행</b>을 <b>'+a.nextRow+'행 (No.'+(a.nextNo||'?')+')</b>부터 넣습니다.<br>이미 넣은 행 <b>'+updFor(sh.name).length+'행</b>의 확인 표시(S열)를 갱신합니다.<br>표 끝까지 남은 행: '+room+'행'+(room<specs.length?'<br><b class="bad">남은 행이 부족합니다. 양식의 행을 늘린 뒤 다시 시도하세요.</b>':'')+'<div class="hint" style="margin-top:6px">제품명·SAP 창고는 양식의 수식을 그대로 쓰고, 단위(UoM)·포장내수량은 값으로 입력합니다. SN은 L열, 확인 표시는 S열에 들어갑니다. 행 색은 건드리지 않습니다.</div>';
+        el.querySelector('#ex_ok').disabled=(!specs.length&&!updFor(sh.name).length)||(specs.length>0&&room<specs.length)||!a.lastRow;
       };
       el.querySelector('#ex_sheet').onchange=draw; draw();
       el.querySelector('#ex_ok').onclick=()=>done(cur);
@@ -754,13 +790,14 @@ async function startExport(file){
     });
   if(!res) return;
   try{
-    const blob=await patchWorkbook(z,res.sh.path,specs,res.a.nextRow);
+    const pr=await patchWorkbook(z,res.sh.path,specs,res.a.nextRow,updFor(res.sh.name)), blob=pr.blob;
     const base=safeName(file.name.replace(/\.xlsx$/i,''))||'출고파일';
     download(base+'_'+stamp()+'.xlsx',blob);
     const exId=uid(); const ids=new Set(groups.flatMap(g=>g.ids));
-    S.log.forEach(e=>{ if(ids.has(e.id)){ e.exported=true; e.exportId=exId; e.exportRow=0; } });
+    const rowOf=new Map(); groups.forEach((g,i)=>g.ids.forEach(id=>rowOf.set(id,res.a.nextRow+i)));
+    S.log.forEach(e=>{ if(ids.has(e.id)){ e.exported=true; e.exportId=exId; e.exportRow=rowOf.get(e.id); e.exportSheet=res.sh.name; } });
     S.lastExportId=exId; save(); renderToday(); renderExportInfo();
-    await alertModal('엑셀 파일을 저장했습니다',specs.length+'행을 '+res.a.nextRow+'행부터 추가했습니다.<br>저장된 파일을 SharePoint에 올릴 때, 다른 분이 먼저 수정했는지 확인하세요.');
+    await alertModal('엑셀 파일을 저장했습니다',(specs.length?specs.length+'행을 '+res.a.nextRow+'행부터 추가했습니다.<br>':'')+'확인 표시 '+pr.upd+'행 갱신'+(pr.skip.length?' · <b class="bad">'+pr.skip.length+'행은 제품번호가 달라 건너뜀 ('+pr.skip.slice(0,6).join(', ')+')</b><br>엑셀에서 행을 지우거나 옮겼다면 확인 표시를 직접 적어 주세요.':'')+'<br>저장된 파일을 SharePoint에 올릴 때, 다른 분이 먼저 수정했는지 확인하세요.');
   }catch(e){ await alertModal('엑셀 파일을 만들지 못했습니다',esc(e.message),'bad'); }
 }
 
@@ -917,11 +954,11 @@ function renderLog(){
   $('pubInfo').textContent=(S.pubAt?'마지막 웹 게시: '+new Date(S.pubAt).toLocaleString('ko-KR'):'아직 웹에 게시한 적 없음')+(S.autoPub?' · 자동 게시 켜짐(이 화면을 열어 둔 동안 5분마다)':'')+(S.autoErr?' · 자동 게시 실패: '+S.autoErr:'');
   $('autoPub').checked=!!S.autoPub;
   $('lgSum').textContent=rows.length+'건 (확인 '+nOk+' · 미확인 '+(rows.length-nOk)+') · '+Object.entries(tot).map(([u,v])=>u+' '+fmtN(v)).join(' · ');
-  $('lgBody').innerHTML=rows.slice(0,500).map(e=>'<tr class="lg'+(e.ok?' okrow':'')+'" data-id="'+e.id+'"><td><input type="checkbox" data-ok="'+e.id+'"'+(e.ok?' checked':'')+' title="'+(e.ok?'확인 '+new Date(e.okAt).toLocaleString('ko-KR'):'미확인')+'"></td><td>'+e.date+'</td><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+'</td><td>'+esc(e.unit)+'</td><td class="num">'+fmtN(pcOf(e))+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">반영</span>':'<span class="tag">미반영</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="13" class="hint">기록이 없습니다.</td></tr>';
+  $('lgBody').innerHTML=rows.slice(0,500).map(e=>'<tr class="lg'+(e.ok?' okrow':'')+'" data-id="'+e.id+'"><td><input type="checkbox" data-ok="'+e.id+'"'+(e.ok?' checked':'')+' title="'+(e.ok?'확인 '+new Date(e.okAt).toLocaleString('ko-KR'):'미확인')+'"></td><td>'+e.date+'</td><td>'+localTime(e.ts)+'</td><td>'+esc(e.tech)+'</td><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td class="num">'+fmtN(e.qty)+'</td><td>'+esc(e.unit)+'</td><td class="num">'+fmtN(pcOf(e))+'</td><td class="mono">'+esc(e.batch)+'</td><td class="mono">'+esc(e.sn)+'</td><td>'+(e.exported?'<span class="tag ok">입력됨</span>':'<span class="tag">미입력</span>')+'</td><td class="act"><button data-del="'+e.id+'">삭제</button></td></tr>').join('')||'<tr><td colspan="13" class="hint">기록이 없습니다.</td></tr>';
 }
 async function logXlsx(){
-  const rows=[['날짜','시각','출고자','SAP 창고','제품번호','제품명','수량','단위','PC 환산','배치넘버','SN','엑셀 반영','확인']];
-  for(const e of logFiltered().reverse()) rows.push([e.date,localTime(e.ts),e.tech,e.techCode,e.code,e.name,e.qty,e.unit,pcOf(e),e.batch||'',e.sn||'',e.exported?'반영':'미반영',e.ok?'확인':'미확인']);
+  const rows=[['날짜','시각','출고자','SAP 창고','제품번호','제품명','수량','단위','PC 환산','배치넘버','SN','엑셀 입력','확인']];
+  for(const e of logFiltered().reverse()) rows.push([e.date,localTime(e.ts),e.tech,e.techCode,e.code,e.name,e.qty,e.unit,pcOf(e),e.batch||'',e.sn||'',e.exported?'입력됨':'미입력',e.ok?'확인':'미확인']);
   download('출고기록_'+stamp()+'.xlsx',await buildXlsx('출고기록',rows));
 }
 
@@ -1176,8 +1213,8 @@ $('btnLogXlsx').onclick=logXlsx;
 $('btnRevert').onclick=async()=>{
   if(!S.lastExportId){ toast('되돌릴 엑셀 반영이 없습니다'); return; }
   const n=S.log.filter(e=>e.exportId===S.lastExportId).length;
-  if(await confirmModal('마지막 엑셀 반영을 취소할까요?',n+'건을 다시 "미반영"으로 바꿉니다. (엑셀 파일은 바뀌지 않습니다)','취소하기')){
-    S.log.forEach(e=>{ if(e.exportId===S.lastExportId){ e.exported=false; delete e.exportId; } }); S.lastExportId=null; save(); renderLog(); toast('미반영으로 되돌렸습니다');
+  if(await confirmModal('마지막 엑셀 입력을 취소할까요?',n+'건을 다시 "미입력"으로 바꿉니다. (엑셀 파일은 바뀌지 않습니다)','취소하기')){
+    S.log.forEach(e=>{ if(e.exportId===S.lastExportId){ e.exported=false; delete e.exportId; } }); S.lastExportId=null; save(); renderLog(); toast('미입력으로 되돌렸습니다');
   }
 };
 $('btnBase').onclick=()=>{ stockMode='base'; $('fileStock').click(); };
