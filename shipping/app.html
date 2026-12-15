@@ -239,6 +239,7 @@ details summary{cursor:pointer;color:var(--pri)}
       <div class="row">
         <button id="btnBackup" class="primary">전체 백업 받기 (JSON)</button>
         <button id="btnRestore">백업 복원</button>
+        <button id="btnClearLog" class="danger" style="margin-left:auto">출고 기록 전체 삭제</button>
         <input id="fileBk" type="file" accept=".json" class="hidden">
       </div>
     </div>
@@ -1394,6 +1395,27 @@ $('pBody').onclick=e=>{ const b=e.target.closest('[data-edit]'); if(b) editProdu
 $('bBody').onclick=async e=>{ const b=e.target.closest('[data-bdel]'); if(!b) return; if(await confirmModal('바코드 연결을 삭제할까요?',esc(b.dataset.bdel),'삭제')){ S.barcodes=S.barcodes.filter(x=>x.key!==b.dataset.bdel); save(); renderParts(); } };
 $('btnAddProd').onclick=async()=>{ const c=await newProductModal(); if(c){ renderParts(); toast('제품을 추가했습니다'); } };
 $('btnBackup').onclick=backup;
+$('btnClearLog').onclick=async()=>{
+  const n=S.log.length;
+  if(!n){ toast('삭제할 출고 기록이 없습니다'); return; }
+  const dates=S.log.map(e=>e.date).sort(), rng=dates[0]+' ~ '+dates[dates.length-1];
+  const ok=await modal('<h3>출고 기록을 모두 삭제할까요?</h3><div>출고 기록 <b>'+n+'건</b> ('+rng+')을 삭제합니다.<br>삭제 전에 <b>백업 파일이 자동으로 저장</b>됩니다.<br><span class="hint">부품·제품 목록, 바코드 등록, 재고조사·입고 내용은 그대로 남습니다. 이미 저장한 Excel 파일은 바뀌지 않습니다. 웹 게시 설정이 되어 있으면 웹의 기록도 함께 비웁니다.</span></div>'+
+    '<label>계속하려면 <b>삭제</b>라고 입력하세요<input type="text" id="cl_t" autocomplete="off"></label><div class="row" style="margin-top:14px"><button class="danger" data-ok disabled>전체 삭제</button><button data-no>취소</button></div>',(el,done)=>{
+      const i=el.querySelector('#cl_t'), b=el.querySelector('[data-ok]'); i.focus();
+      i.oninput=()=>{ b.disabled=i.value.trim()!=='삭제'; };
+      b.onclick=()=>done(true); el.querySelector('[data-no]').onclick=()=>done(false);
+    });
+  if(!ok) return;
+  backup();
+  S.log=[]; S.lastExportId=null; S.lastExp=null; lastScan=null; lastEventId=null; flashId=null;
+  save(); renderToday(); renderExportInfo(); renderLog();
+  let webMsg='';
+  if(S.gh&&ghGet()){
+    try{ await publishAll(S.gh,ghGet(),true); S.pubAt=new Date().toISOString(); S.autoErr=''; save(); webMsg='<br>웹의 기록도 비웠습니다.'; }
+    catch(e){ webMsg='<br><b class="bad">웹 기록은 비우지 못했습니다.</b> 일반 크롬에서 기록 탭의 「웹에 게시」를 눌러 주세요.'; }
+  }
+  await alertModal('출고 기록을 삭제했습니다','백업 파일은 다운로드 폴더에 저장되어 있습니다. 잘못 삭제했다면 「백업 복원」으로 되돌릴 수 있습니다.'+webMsg);
+};
 $('btnRestore').onclick=()=>{ $('fileBk').dataset.m='restore'; $('fileBk').click(); };
 $('fileBk').onchange=async e=>{ const f=e.target.files[0]; const m=e.target.dataset.m; e.target.value=''; if(!f) return;
   if(m==='legacy'){ try{ await legacyImport(JSON.parse(await f.text())); }catch(err){ await alertModal('읽을 수 없는 파일입니다','JSON 형식이 아닙니다.','bad'); } } else restore(f); };
