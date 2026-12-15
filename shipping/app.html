@@ -428,11 +428,13 @@ function askQty(name,unit){
 
 
 /* ======================= 관리자 잠금 ======================= */
+const ADMIN_LOCK=false; // true로 바꾸면 관리자 비밀번호 잠금이 다시 켜집니다
 const ADMIN_IDLE=5*60*1000;
 let admUntil=0, admFails=0, admBlock=0;
 const admOn=()=>Date.now()<admUntil;
 function admTouch(){ if(admOn()) admUntil=Date.now()+ADMIN_IDLE; }
 function renderAdm(){
+  if(!ADMIN_LOCK){ $('admBox').classList.add('hidden'); $('btnPw').classList.add('hidden'); return; }
   const on=admOn();
   $('admTag').className='tag '+(on?'ok':'no'); $('admTag').textContent=on?'관리자 모드':'관리자 잠김';
   $('btnLock').classList.toggle('hidden',!on);
@@ -467,6 +469,7 @@ function loginAdmin(){
     });
 }
 async function requireAdmin(){
+  if(!ADMIN_LOCK) return true;
   if(admOn()){ admTouch(); return true; }
   const ok=S.admin?await loginAdmin():await setupAdmin();
   if(ok){ admUntil=Date.now()+ADMIN_IDLE; renderAdm(); return true; }
