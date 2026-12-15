@@ -2,40 +2,112 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>출고 내역</title>
 <style>
-:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--text:#18222e;--sub:#667385;--pri:#1f6feb;--ok:#1a7f37}
+:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--text:#18222e;--sub:#667385;--pri:#1f6feb;--ok:#1a7f37;--bad:#cf222e}
 *{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 .wrap{max-width:1100px;margin:0 auto;padding:14px 14px 50px}h1{font-size:19px;margin:0 0 4px}.sub{color:var(--sub);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,select{font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,select,button{font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text)}
+button{cursor:pointer}button.primary{background:var(--pri);border-color:var(--pri);color:#fff}
 .stats{display:flex;gap:10px;flex-wrap:wrap}.stat{flex:1;min-width:110px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fafbfc}.stat b{display:block;font-size:22px}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-size:12px;white-space:nowrap}
-td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-all}.okrow{background:#f0faf2}.tag{font-size:12px;padding:1px 8px;border-radius:9px;background:#eef1f5;color:var(--sub)}.tag.ok{background:#dafbe1;color:var(--ok)}
-#err{color:#cf222e}
+td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-all}.okrow{background:#f0faf2}.tag{font-size:12px;padding:1px 8px;border-radius:9px;background:#eef1f5;color:var(--sub);white-space:nowrap}.tag.ok{background:#dafbe1;color:var(--ok)}
+tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color:var(--bad)}.bad{color:var(--bad)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18222e;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:.95}
 </style></head><body><div class="wrap">
-<h1>출고 내역</h1><div class="sub" id="upd">불러오는 중…</div><div id="err"></div>
+<div class="row" style="justify-content:space-between"><div><h1>출고 내역</h1><div class="sub" id="upd">불러오는 중…</div></div>
+<div class="row"><span id="who" class="sub"></span><button id="btnAdm">담당자 로그인</button></div></div>
+<div id="err"></div>
+<div class="card hidden" id="admBox" style="display:none">
+ <b>담당자 로그인</b>
+ <div class="sub" style="margin:4px 0 8px">확인 표시를 저장하려면 GitHub 토큰이 필요합니다. 토큰은 이 브라우저에만 저장됩니다. (저장소 <span id="repoTxt"></span> 의 Contents 읽기/쓰기 권한)</div>
+ <div class="row"><input id="tk" type="password" placeholder="github_pat_…" style="min-width:260px;flex:1" autocomplete="off"><input id="nm" type="text" placeholder="확인자 이름" style="width:140px"><button class="primary" id="btnSave">저장</button><button id="btnOut">로그아웃</button></div>
+</div>
 <div class="card"><div class="stats" id="stats"></div></div>
 <div class="card"><div class="row">
 <label class="sub">시작일 <input id="f" type="date"></label><label class="sub">종료일 <input id="t" type="date"></label>
-<select id="who"><option value="">전체 출고자</option></select>
+<select id="wh"><option value="">전체 출고자</option></select>
 <select id="ok"><option value="">확인 전체</option><option value="n">미확인</option><option value="y">확인됨</option></select>
-<input id="q" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:200px;flex:1"></div></div>
+<input id="q" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:200px;flex:1">
+<button id="btnAll" style="display:none">표시된 미확인 항목 모두 확인</button></div></div>
 <div class="card" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
 <table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th></tr></thead><tbody id="body"></tbody></table></div>
-</div>
+</div><div id="toast"></div>
 <script>
 const $=i=>document.getElementById(i);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D=[];
-function rows(){const f=$('f').value,t=$('t').value,w=$('who').value,o=$('ok').value,q=$('q').value.trim().toUpperCase();
- return D.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)&&(!w||e.tech===w)&&(!o||(o==='y')===e.ok)&&(!q||[e.code,e.name,e.batch,e.sn].join(' ').toUpperCase().includes(q)))
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2500)};
+const seg=location.pathname.split('/').filter(Boolean);
+const OWNER=location.hostname.split('.')[0], REPO=seg[0]||'', DIR=seg.slice(1).filter(x=>!/\.html?$/.test(x)).join('/');
+const CPATH=(DIR?DIR+'/':'')+'confirm.json';
+const API='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/'+CPATH.split('/').map(encodeURIComponent).join('/');
+const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}}, lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
+let D=[], C={}, token=lsGet('ship_view_token'), who=lsGet('ship_view_name');
+const ts=s=>s?Date.parse(s)||0:0;
+function eff(e){const c=C[e.id];const pt=ts(e.okTs)||ts(e.okAt);
+ if(c&&ts(c.at)>=pt) return {ok:!!c.ok,at:c.at,by:c.by||''};
+ return {ok:!!e.ok,at:e.okAt,by:''};}
+function rows(){const f=$('f').value,t=$('t').value,w=$('wh').value,o=$('ok').value,q=$('q').value.trim().toUpperCase();
+ return D.filter(e=>{const x=eff(e);return (!f||e.date>=f)&&(!t||e.date<=t)&&(!w||e.tech===w)&&(!o||(o==='y')===x.ok)&&(!q||[e.code,e.name,e.batch,e.sn].join(' ').toUpperCase().includes(q))})
  .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));}
-function draw(){const r=rows(),n=r.filter(e=>e.ok).length;
- $('stats').innerHTML=`<div class="stat">전체<b>${D.length}</b></div><div class="stat">확인됨<b>${D.filter(e=>e.ok).length}</b></div><div class="stat">미확인<b>${D.filter(e=>!e.ok).length}</b></div>`;
- $('sum').textContent=`${r.length}건 (확인 ${n} · 미확인 ${r.length-n})`+(r.length>500?' · 최근 500건만 표시':'');
- $('body').innerHTML=r.slice(0,500).map(e=>`<tr class="${e.ok?'okrow':''}"><td>${e.ok?'<span class="tag ok" title="'+esc(e.okAt?new Date(e.okAt).toLocaleString('ko-KR'):'')+'">✔ 확인</span>':'<span class="tag">미확인</span>'}</td><td>${e.date}</td><td>${e.time}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`).join('')||'<tr><td colspan="9" class="sub">내역이 없습니다.</td></tr>';}
-fetch('data.json?'+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{D=j.events||[];
- $('upd').textContent='마지막 갱신: '+new Date(j.updatedAt).toLocaleString('ko-KR')+' · 읽기 전용';
- [...new Set(D.map(e=>e.tech))].sort().forEach(n=>{const o=document.createElement('option');o.value=o.textContent=n;$('who').appendChild(o)});draw();})
- .catch(e=>{$('upd').textContent='';$('err').textContent='data.json을 불러오지 못했습니다. 관리자가 아직 게시하지 않았을 수 있습니다.';});
-['f','t','who','ok','q'].forEach(i=>$(i).addEventListener('input',()=>D.length&&draw()));
+function draw(){const r=rows(),n=r.filter(e=>eff(e).ok).length,all=D.filter(e=>eff(e).ok).length;
+ $('stats').innerHTML=`<div class="stat">전체<b>${D.length}</b></div><div class="stat">확인됨<b>${all}</b></div><div class="stat">미확인<b>${D.length-all}</b></div>`;
+ $('sum').textContent=`${r.length}건 (확인 ${n} · 미확인 ${r.length-n})`+(r.length>500?' · 최근 500건만 표시':'')+(token?' · 행을 더블 클릭하거나 체크하면 확인 표시':'');
+ $('body').innerHTML=r.slice(0,500).map(e=>{const x=eff(e);
+  const mark=token?`<input type="checkbox" data-id="${esc(e.id)}" ${x.ok?'checked':''}> `:'';
+  const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' · '+esc(x.by):''}</span>`:'<span class="tag">미확인</span>';
+  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${e.time}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||'<tr><td colspan="9" class="sub">내역이 없습니다.</td></tr>';
+ $('btnAll').style.display=token?'':'none';}
+const H=()=>({'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
+const b64=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b)};
+const unb64=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function saveConfirm(changes){ // changes: {id:{ok}}
+ for(let tr=0;tr<3;tr++){
+  const g=await fetch(API+'?t='+Date.now(),{headers:H()});
+  let items={},sha;
+  if(g.ok){const j=await g.json();sha=j.sha;try{items=JSON.parse(unb64(j.content)).items||{}}catch(e){items={}}}
+  else if(g.status!==404) throw new Error(g.status===401?'토큰이 올바르지 않습니다.':g.status===403||g.status===404?'권한이 없습니다. 토큰 설정을 확인하세요.':'조회 실패 ('+g.status+')');
+  const at=new Date().toISOString();
+  for(const id in changes) items[id]={ok:!!changes[id],at,by:who};
+  const body={message:'출고 확인 '+new Date().toLocaleString('ko-KR'),content:b64(JSON.stringify({updatedAt:at,items})),branch:'main'};
+  if(sha) body.sha=sha;
+  const p=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},H()),body:JSON.stringify(body)});
+  if(p.ok){for(const id in changes) C[id]=items[id];return;}
+  if(p.status===409||p.status===422) continue;
+  throw new Error(p.status===403?'저장 권한이 없습니다. 토큰의 Contents 권한을 Read and write로 바꾸세요.':'저장 실패 ('+p.status+')');
+ }
+ throw new Error('다른 변경과 겹쳐 저장하지 못했습니다. 다시 시도하세요.');
+}
+let busy=false;
+async function setOk(ids,val){
+ if(!token||busy||!ids.length) return; busy=true;
+ const prev={};ids.forEach(i=>prev[i]=C[i]);
+ try{const ch={};ids.forEach(i=>ch[i]=val);await saveConfirm(ch);toast(ids.length+'건 '+(val?'확인':'확인 해제')+' 저장했습니다');}
+ catch(e){ids.forEach(i=>{if(prev[i])C[i]=prev[i];else delete C[i]});toast('저장 실패: '+e.message);}
+ finally{busy=false;draw();}
+}
+$('body').addEventListener('click',e=>{const c=e.target.closest('input[data-id]');if(c){e.preventDefault();const ev=D.find(x=>x.id===c.dataset.id);setOk([c.dataset.id],!eff(ev).ok)}});
+$('body').addEventListener('dblclick',e=>{if(e.target.closest('input')||!token)return;const tr=e.target.closest('tr.r');if(tr){getSelection().removeAllRanges();const ev=D.find(x=>x.id===tr.dataset.id);setOk([tr.dataset.id],!eff(ev).ok)}});
+$('btnAll').onclick=()=>{const ids=rows().filter(e=>!eff(e).ok).map(e=>e.id);if(!ids.length)return toast('확인할 항목이 없습니다');if(confirm(ids.length+'건을 모두 확인 처리할까요?'))setOk(ids,true)};
+$('btnAdm').onclick=()=>{const b=$('admBox');b.style.display=b.style.display==='none'?'':'none'};
+$('btnSave').onclick=()=>{token=$('tk').value.trim()||token;who=$('nm').value.trim();if(!token)return toast('토큰을 입력하세요');if(!who)return toast('확인자 이름을 입력하세요');lsSet('ship_view_token',token);lsSet('ship_view_name',who);$('tk').value='';$('admBox').style.display='none';top_();draw();toast('담당자로 로그인했습니다');};
+$('btnOut').onclick=()=>{token='';lsSet('ship_view_token','');$('tk').value='';top_();draw();toast('로그아웃했습니다')};
+function top_(){$('who').textContent=token?'담당자: '+who:'';$('btnAdm').textContent=token?'담당자 설정':'담당자 로그인';}
+$('repoTxt').textContent=OWNER+'/'+REPO; $('nm').value=who; top_();
+async function load(){
+ try{const r=await fetch('data.json?'+Date.now());if(!r.ok)throw 0;const j=await r.json();D=j.events||[];
+  $('upd').textContent='출고 내역 갱신: '+new Date(j.updatedAt).toLocaleString('ko-KR');
+  [...new Set(D.map(e=>e.tech))].sort().forEach(n=>{const o=document.createElement('option');o.value=o.textContent=n;$('wh').appendChild(o)});
+ }catch(e){$('err').textContent='data.json을 불러오지 못했습니다. 관리자가 아직 게시하지 않았을 수 있습니다.';}
+ await pullC();
+ draw();
+}
+async function pullC(){
+ try{
+  if(token){const r=await fetch(API+'?t='+Date.now(),{headers:Object.assign(H(),{'Accept':'application/vnd.github.raw+json'})});if(r.ok){C=(await r.json()).items||{};return;}if(r.status===404){return;}}
+  const r=await fetch('confirm.json?'+Date.now());if(r.ok)C=(await r.json()).items||{};
+ }catch(e){}
+}
+setInterval(async()=>{if(busy)return;await pullC();draw();},60000);
+['f','t','wh','ok','q'].forEach(i=>$(i).addEventListener('input',draw));
+load();
 </script></body></html>
