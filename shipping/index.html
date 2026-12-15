@@ -2,19 +2,19 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>출고 내역</title>
 <style>
-:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--text:#18222e;--sub:#667385;--pri:#1f6feb;--ok:#1a7f37;--bad:#cf222e}
-*{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+:root{--bg:#eceff1;--card:#fff;--line:#d5dbe0;--text:#16202a;--sub:#5f6e7b;--brand:#00B482;--pri:#007A5E;--tint:#e3f6f0;--ok:#0f7b4f;--bad:#c92a2a;--warn:#a96a00;--amber:#e0a100}
+*{box-sizing:border-box}body{margin:0;font-variant-numeric:tabular-nums;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 .wrap{max-width:1100px;margin:0 auto;padding:14px 14px 50px}h1{font-size:19px;margin:0 0 4px}.sub{color:var(--sub);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,select,button{font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text)}
-button{cursor:pointer}button.primary{background:var(--pri);border-color:var(--pri);color:#fff}button:disabled{opacity:.45;cursor:default}
-.tabs{display:flex;gap:6px;margin:12px 0 0}.tabs button{padding:9px 18px;font-size:15px}.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+button{cursor:pointer}button.primary{background:var(--pri);border-color:var(--pri);color:#fff}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:1px}.card{border-radius:6px}.wt{color:var(--warn);font-weight:700}
+.tabs{display:flex;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.tabs button{padding:10px 16px 9px;font-size:15px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--sub)}.tabs button.on{background:none;color:var(--text);font-weight:700;border-bottom-color:var(--brand)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-size:12px;white-space:nowrap}
 td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-all}.okrow{background:#f0faf2}.tag{font-size:12px;padding:1px 8px;border-radius:9px;background:#eef1f5;color:var(--sub);white-space:nowrap}.tag.ok{background:#dafbe1;color:var(--ok)}
 tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color:var(--bad)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18222e;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:.95}
-.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
+.badge.amb{background:var(--amber);color:#16202a}.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
 </style></head><body><div class="wrap">
 <div class="row" style="justify-content:space-between"><div><h1>출고 내역</h1><div class="sub" id="upd">불러오는 중…</div></div>
 <div class="row"><span id="who" class="sub"></span><button id="btnAdm">담당자 로그인</button></div></div>
@@ -24,8 +24,8 @@ tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color
  <div class="sub" style="margin:4px 0 8px">확인 표시를 저장하려면 GitHub 토큰이 필요합니다. 토큰은 이 브라우저에만 저장됩니다. (저장소 <span id="repoTxt"></span> 의 Contents 읽기/쓰기 권한)</div>
  <div class="row"><input id="tk" type="password" placeholder="github_pat_…" style="min-width:260px;flex:1" autocomplete="off"><input id="nm" type="text" placeholder="확인자 이름" style="width:140px"><button class="primary" id="btnSave">저장</button><button id="btnOut">로그아웃</button></div>
 </div>
-<div class="tabs"><button id="tabP" class="on">미확인<span class="badge" id="cntP">0</span></button><button id="tabC">확인 완료</button></div>
-<div class="card">
+<div class="tabs"><button id="tabP" class="on">미확인<span class="badge" id="cntP">0</span></button><button id="tabC">확인 완료</button><button id="tabL">재고 알림<span class="badge amb" id="cntL" style="display:none">0</span></button></div>
+<div class="card" id="fcard">
  <div class="row">
   <span id="monthBox" style="display:none" class="row"><label class="sub">조회 월 <input id="mon" type="month"></label><span class="sub" id="monInfo"></span></span>
   <select id="wh"><option value="">전체 출고자</option></select>
@@ -33,7 +33,8 @@ tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color
   <button id="btnAll" style="display:none">표시된 미확인 모두 확인</button>
  </div>
 </div>
-<div class="card" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
+<div class="card" id="lcard" style="display:none;overflow-x:auto"><div id="lowBody"></div></div>
+<div class="card" id="tcard" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
 <table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th></tr></thead><tbody id="body"></tbody></table>
 <div class="pager"><button id="pv">이전</button><span id="pg" class="sub"></span><button id="nx">다음</button></div></div>
 </div><div id="toast"></div>
@@ -63,7 +64,7 @@ function rows(){
   return (!w||e.tech===w)&&(!q||[e.code,e.name,e.batch,e.sn].join(' ').toUpperCase().includes(q));});
  return list.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
 }
-function draw(){
+function drawMain(){
  const pend=[...ALL.values()].filter(e=>!eff(e).ok).length;
  $('cntP').textContent=pend; $('cntP').style.display=pend?'':'none';
  $('monthBox').style.display=view==='c'?'':'none';
@@ -77,6 +78,25 @@ function draw(){
  $('pg').textContent=(page+1)+' / '+pages; $('pv').disabled=page<=0; $('nx').disabled=page>=pages-1;
  $('btnAll').style.display=token&&view==='p'?'':'none';
 }
+const fmtDT=s=>{const d=new Date(s);return isNaN(d)?'':String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+let LOW=null;
+function draw(){
+ const n=LOW&&LOW.items?LOW.items.length:0;
+ $('cntL').textContent=n; $('cntL').style.display=n?'':'none';
+ const L=view==='l';
+ $('tabL').classList.toggle('on',L);
+ $('fcard').style.display=L?'none':''; $('tcard').style.display=L?'none':''; $('lcard').style.display=L?'':'none';
+ if(L){ $('tabP').classList.remove('on'); $('tabC').classList.remove('on'); drawLow(); return; }
+ drawMain();
+}
+function drawLow(){
+ const b=$('lowBody');
+ if(!LOW){ b.innerHTML='<div class="sub">재고 알림 정보가 아직 게시되지 않았습니다.</div>'; return; }
+ const it=LOW.items||[];
+ b.innerHTML=(it.length?'<div style="margin-bottom:6px;font-weight:600">기준 재고 이하 '+it.length+'품목</div><table><thead><tr><th>제품번호</th><th>부품명</th><th class="num" style="text-align:right">현재고/기준재고</th></tr></thead><tbody>'+it.map(x=>'<tr><td class="mono">'+esc(x.code)+'</td><td>'+esc(x.name)+'</td><td class="num"><b class="'+(x.cur<=0?'':'wt')+'" style="'+(x.cur<=0?'color:var(--bad)':'')+'">'+esc(x.cur)+'/'+esc(x.min)+'</b></td></tr>').join('')+'</tbody></table>':'<div class="sub">기준 재고 이하인 품목이 없습니다.</div>')+
+  '<div class="sub" style="margin-top:8px;text-align:right">알림 목록 마지막 변경 '+esc(fmtDT(LOW.updatedAt))+'</div>';
+}
+async function pullLow(){ try{ const r=await fetch('lowstock.json?'+Date.now()); LOW=r.ok?await r.json():null; }catch(e){} }
 const H=()=>({'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
 const b64=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b)};
 const unb64=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -131,14 +151,15 @@ async function init(){
  catch(e){$('err').textContent='출고 내역을 불러오지 못했습니다. 관리자가 아직 게시하지 않았을 수 있습니다.';}
  try{MONTHS=(await j('index.json')).months||[];}catch(e){}
  $('mon').value=thisMonth();
- await pullC(); fillTechs(); draw();
+ await pullC(); await pullLow(); fillTechs(); draw();
 }
 async function showMonth(){ $('monInfo').textContent='불러오는 중…'; await loadMonth($('mon').value); $('monInfo').textContent=MONTHS.includes($('mon').value)?'':'(출고 기록이 없는 달)'; fillTechs(); page=0; draw(); }
 $('tabP').onclick=()=>{view='p';page=0;draw()};
 $('tabC').onclick=async()=>{view='c';page=0;await showMonth()};
+$('tabL').onclick=()=>{view='l';draw()};
 $('mon').addEventListener('change',showMonth);
 ['wh','q'].forEach(i=>$(i).addEventListener('input',()=>{page=0;draw()}));
 $('pv').onclick=()=>{page--;draw()};$('nx').onclick=()=>{page++;draw()};
-setInterval(async()=>{if(busy)return;await pullC();draw();},60000);
+setInterval(async()=>{if(busy)return;await pullC();await pullLow();draw();},60000);
 init();
 </script></body></html>
