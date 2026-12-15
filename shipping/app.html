@@ -1005,13 +1005,14 @@ $('btnMerge').onclick=async()=>{
 };
 const GHTK='ship_gh_token';
 const ghGet=()=>{ try{ return localStorage.getItem(GHTK)||''; }catch(e){ return ''; } };
-function webPayload(){
-  return {updatedAt:new Date().toISOString(),count:S.log.length,events:S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}))};
+function webEvents(){
+  return S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}));
 }
+function webPayload(){ const ev=webEvents(); return {updatedAt:new Date().toISOString(),count:ev.length,events:ev}; }
 function b64utf8(str){ const u=te.encode(str); let bin=''; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(bin); }
 async function pullConfirm(){
   const cfg=S.gh, tk=ghGet(); if(!cfg||!tk) return false;
-  const dir=cfg.path.includes('/')?cfg.path.replace(/\/[^\/]*$/,'/'):'';
+  const dir=ghDir(cfg);
   const url='https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/'+(dir+'confirm.json').split('/').map(encodeURIComponent).join('/')+'?ref='+encodeURIComponent(cfg.branch);
   const r=await fetch(url,{headers:{'Authorization':'Bearer '+tk,'Accept':'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28'}});
   if(r.status===404) return false;
@@ -1028,8 +1029,9 @@ async function pullConfirm(){
   if(ch) save();
   return ch;
 }
-async function ghPublish(cfg,token,text){
-  const base='https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/'+cfg.path.split('/').map(encodeURIComponent).join('/');
+function ghDir(cfg){ let p=(cfg.path||'').replace(/^\/+/,''); if(/\.json$/i.test(p)) p=p.replace(/[^\/]*$/,''); if(p&&!p.endsWith('/')) p+='/'; return p; }
+async function ghPutFile(cfg,token,path,text){
+  const base='https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/'+path.split('/').map(encodeURIComponent).join('/');
   const H={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   let sha;
   const g=await fetch(base+'?ref='+encodeURIComponent(cfg.branch),{headers:H});
@@ -1038,34 +1040,45 @@ async function ghPublish(cfg,token,text){
   const r=await fetch(base,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify(body)});
   if(!r.ok){ let m=''; try{ m=(await r.json()).message; }catch(e){} throw new Error('GitHub 저장 실패 ('+r.status+') '+m); }
 }
+async function publishAll(cfg,tk,force){
+  const dir=ghDir(cfg), ev=webEvents(), now=new Date().toISOString();
+  const byM={}; ev.forEach(e=>{ const m=e.date.slice(0,7); (byM[m]=byM[m]||[]).push(e); });
+  const months=Object.keys(byM).sort(), pend=ev.filter(e=>!e.ok), files=[];
+  for(const m of new Set([...months,...(S.pubMonths||[])])){ const list=byM[m]||[]; files.push({name:'data/'+m+'.json',sig:JSON.stringify(list),body:{updatedAt:now,month:m,count:list.length,events:list}}); }
+  files.push({name:'pending.json',sig:JSON.stringify(pend),body:{updatedAt:now,count:pend.length,events:pend}});
+  files.push({name:'index.json',sig:JSON.stringify(months),body:{updatedAt:now,months}});
+  S.pubSigs=S.pubSigs||{}; let n=0;
+  for(const f of files){
+    if(!force&&S.pubSigs[f.name]===f.sig) continue;
+    await ghPutFile(cfg,tk,dir+f.name,JSON.stringify(f.body)); S.pubSigs[f.name]=f.sig; n++;
+  }
+  S.pubMonths=months; return n;
+}
 async function webPublish(){
   if(!await requireAdmin()) return;
-  const c=S.gh||{owner:'papejima-cyber',repo:'repair-matrix-guide',branch:'main',path:'shipping/data.json'};
-  const res=await modal('<h3>웹에 게시</h3><div class="hint">출고 내역 '+S.log.length+'건(확인 '+S.log.filter(e=>e.ok).length+'건)을 GitHub의 <b>data.json</b>으로 올립니다. 웹 화면은 이 파일을 읽어서 보여줍니다.<br><b class="bad">공개 저장소면 링크를 아는 누구나 출고자 이름·제품·수량을 볼 수 있습니다.</b></div>'+
+  const c=S.gh||{owner:'papejima-cyber',repo:'repair-matrix-guide',branch:'main',path:'shipping/'};
+  const res=await modal('<h3>웹에 게시</h3><div class="hint">출고 내역 '+S.log.length+'건(확인 '+S.log.filter(e=>e.ok).length+'건)을 GitHub 폴더에 <b>미확인 목록</b>과 <b>월별 파일</b>로 나눠 올립니다. 웹 화면은 이 파일들을 읽어서 보여줍니다.<br><b class="bad">공개 저장소면 링크를 아는 누구나 출고자 이름·제품·수량을 볼 수 있습니다.</b></div>'+
     '<label>GitHub 사용자(owner)<input type="text" id="gh_o" value="'+esc(c.owner)+'"></label><label>저장소 이름<input type="text" id="gh_r" value="'+esc(c.repo)+'"></label>'+
-    '<label>브랜치<input type="text" id="gh_b" value="'+esc(c.branch)+'"></label><label>파일 경로<input type="text" id="gh_p" value="'+esc(c.path)+'"></label>'+
+    '<label>브랜치<input type="text" id="gh_b" value="'+esc(c.branch)+'"></label><label>게시 폴더<input type="text" id="gh_p" value="'+esc(c.path)+'"></label>'+
     '<label>토큰 (이 PC 브라우저에만 저장, 비워두면 저장된 값 사용)<input type="password" id="gh_t" autocomplete="off" placeholder="'+(ghGet()?'저장된 토큰 있음':'github_pat_… (이 저장소의 Contents 쓰기 권한만)')+'"></label>'+
     '<div id="gh_err" class="bad" style="margin-top:6px"></div>'+
-    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>GitHub에 게시</button><button data-file>data.json 파일로만 저장</button><button data-no>취소</button></div>',(el,done)=>{
+    '<div class="row" style="margin-top:14px"><button class="primary" data-ok>GitHub에 게시</button><button data-no>취소</button></div>',(el,done)=>{
       const v=i=>el.querySelector(i).value.trim();
       el.querySelector('[data-no]').onclick=()=>done(null);
-      el.querySelector('[data-file]').onclick=()=>done({file:true});
       el.querySelector('[data-ok]').onclick=()=>{
         const cfg={owner:v('#gh_o'),repo:v('#gh_r'),branch:v('#gh_b')||'main',path:v('#gh_p').replace(/^\/+/,'')};
         const tk=v('#gh_t')||ghGet();
-        if(!cfg.owner||!cfg.repo||!cfg.path){ el.querySelector('#gh_err').textContent='사용자, 저장소, 경로를 입력하세요.'; return; }
+        if(!cfg.owner||!cfg.repo){ el.querySelector('#gh_err').textContent='사용자와 저장소를 입력하세요.'; return; }
         if(!tk){ el.querySelector('#gh_err').textContent='토큰을 입력하세요.'; return; }
         done({cfg,tk});
       };
     });
   if(!res) return;
-  if(!res.file){ try{ S.gh=res.cfg; localStorage.setItem(GHTK,res.tk); await pullConfirm(); }catch(e){} }
-  const text=JSON.stringify(webPayload());
-  if(res.file){ download('data.json',text,'application/json'); toast('data.json을 저장했습니다. GitHub의 해당 폴더에 올려주세요.',3500); return; }
+  try{ S.gh=res.cfg; localStorage.setItem(GHTK,res.tk); await pullConfirm(); }catch(e){}
   try{
     toast('게시 중…',60000);
-    await ghPublish(res.cfg,res.tk,text);
-    S.gh=res.cfg; S.pubAt=new Date().toISOString(); S.pubSig=JSON.stringify(webPayload().events); S.autoErr=''; try{ localStorage.setItem(GHTK,res.tk); }catch(e){}
+    await publishAll(res.cfg,res.tk,true);
+    S.gh=res.cfg; S.pubAt=new Date().toISOString(); S.autoErr=''; try{ localStorage.setItem(GHTK,res.tk); }catch(e){}
     save(); renderLog();
     await alertModal('웹에 게시했습니다','GitHub Pages에는 반영까지 보통 1~2분 걸립니다.');
   }catch(e){ await alertModal('게시하지 못했습니다',esc(e.message||String(e)),'bad'); }
@@ -1077,10 +1090,10 @@ async function autoPub(){
   if(!S.autoPub||!S.gh||!ghGet()||pubBusy) return;
   pubBusy=true;
   try{
-  try{ await pullConfirm(); }catch(e){ S.autoErr=(e&&e.message)||String(e); }
-  const p=webPayload(), sig=JSON.stringify(p.events);
-  if(sig===S.pubSig){ pubBusy=false; if(tab==='log') renderLog(); return; }
-  await ghPublish(S.gh,ghGet(),JSON.stringify(p)); S.pubAt=new Date().toISOString(); S.pubSig=sig; S.autoErr=''; }
+    try{ await pullConfirm(); }catch(e){ S.autoErr=(e&&e.message)||String(e); }
+    const n=await publishAll(S.gh,ghGet(),false);
+    if(n){ S.pubAt=new Date().toISOString(); S.autoErr=''; }
+  }
   catch(e){ S.autoErr=(e&&e.message)||String(e); }
   finally{ pubBusy=false; save(); if(tab==='log') renderLog(); }
 }
