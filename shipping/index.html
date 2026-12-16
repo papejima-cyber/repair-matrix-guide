@@ -14,7 +14,7 @@ td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-al
 tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color:var(--bad)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18222e;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:.95}
-.badge.amb{background:var(--amber);color:#16202a}.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
+.hint{color:var(--sub);font-size:13px}.up-info{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:6px;background:#f8fafb}.badge.amb{background:var(--amber);color:#16202a}.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
 </style></head><body><div class="wrap">
 <div class="row" style="justify-content:space-between"><div><h1>출고 내역</h1><div class="sub" id="upd">불러오는 중…</div></div>
 <div class="row"><span id="who" class="sub"></span><button id="btnAdm">담당자 로그인</button></div></div>
@@ -24,7 +24,7 @@ tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color
  <div class="sub" style="margin:4px 0 8px">확인 표시를 저장하려면 GitHub 토큰이 필요합니다. 토큰은 이 브라우저에만 저장됩니다. (저장소 <span id="repoTxt"></span> 의 Contents 읽기/쓰기 권한)</div>
  <div class="row"><input id="tk" type="password" placeholder="github_pat_…" style="min-width:260px;flex:1" autocomplete="off"><input id="nm" type="text" placeholder="확인자 이름" style="width:140px"><button class="primary" id="btnSave">저장</button><button id="btnOut">로그아웃</button></div>
 </div>
-<div class="tabs"><button id="tabP" class="on">미확인<span class="badge" id="cntP">0</span></button><button id="tabC">확인 완료</button><button id="tabL">재고 알림<span class="badge amb" id="cntL" style="display:none">0</span></button></div>
+<div class="tabs"><button id="tabP" class="on">미확인<span class="badge" id="cntP">0</span></button><button id="tabC">확인 완료</button><button id="tabS" style="display:none">재고 올리기</button><button id="tabL">재고 알림<span class="badge amb" id="cntL" style="display:none">0</span></button></div>
 <div class="card" id="fcard">
  <div class="row">
   <span id="monthBox" style="display:none" class="row"><label class="sub">조회 월 <input id="mon" type="month"></label><span class="sub" id="monInfo"></span></span>
@@ -32,6 +32,16 @@ tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color
   <input id="q" type="text" placeholder="제품번호·제품명·배치·SN 검색" style="min-width:200px;flex:1">
   <button id="btnAll" style="display:none">표시된 미확인 모두 확인</button>
  </div>
+</div>
+<div class="card" id="scard" style="display:none">
+ <b>재고 파일 올리기</b>
+ <div class="hint" style="margin:4px 0 10px">파일은 이 브라우저에서 읽어서 제품번호·SN·배치·수량만 올립니다. 올린 내용은 출고 PC 프로그램이 받아서 반영합니다.</div>
+ <div class="row" style="margin-bottom:8px"><label><input type="radio" name="sk" value="in" checked> 입고</label><label><input type="radio" name="sk" value="base"> 재고조사</label></div>
+ <div class="hint" id="skHint"></div>
+ <div class="row" style="margin-top:8px"><input type="file" id="skFile" accept=".xlsx,.csv"><button class="primary" id="skUp" disabled>올리기</button></div>
+ <div id="skInfo"></div>
+ <div class="row" style="justify-content:space-between;margin:16px 0 6px"><b>올린 내역</b><button id="skRef">새로고침</button></div>
+ <div style="overflow-x:auto"><table><thead><tr><th>올린 시각</th><th>종류</th><th>파일</th><th>내용</th><th>올린 사람</th><th>상태</th></tr></thead><tbody id="skBody"></tbody></table></div>
 </div>
 <div class="card" id="lcard" style="display:none;overflow-x:auto"><div id="lowBody"></div></div>
 <div class="card" id="tcard" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
@@ -83,10 +93,12 @@ let LOW=null;
 function draw(){
  const n=LOW&&LOW.items?LOW.items.length:0;
  $('cntL').textContent=n; $('cntL').style.display=n?'':'none';
- const L=view==='l';
- $('tabL').classList.toggle('on',L);
- $('fcard').style.display=L?'none':''; $('tcard').style.display=L?'none':''; $('lcard').style.display=L?'':'none';
- if(L){ $('tabP').classList.remove('on'); $('tabC').classList.remove('on'); drawLow(); return; }
+ if(view==='s'&&!token) view='p';
+ const L=view==='l', Sk=view==='s';
+ $('tabL').classList.toggle('on',L); $('tabS').classList.toggle('on',Sk);
+ $('tabS').style.display=token?'':'none';
+ $('fcard').style.display=(L||Sk)?'none':''; $('tcard').style.display=(L||Sk)?'none':''; $('lcard').style.display=L?'':'none'; $('scard').style.display=Sk?'':'none';
+ if(L||Sk){ $('tabP').classList.remove('on'); $('tabC').classList.remove('on'); if(L) drawLow(); else drawStock(); return; }
  drawMain();
 }
 function drawLow(){
@@ -157,6 +169,350 @@ async function showMonth(){ $('monInfo').textContent='불러오는 중…'; awai
 $('tabP').onclick=()=>{view='p';page=0;draw()};
 $('tabC').onclick=async()=>{view='c';page=0;await showMonth()};
 $('tabL').onclick=()=>{view='l';draw()};
+
+/* ===== 재고 올리기 (담당자 전용) ===== */
+const ncode=x=>String(x==null?"":x).trim().toUpperCase();
+const te=new TextEncoder(), td=new TextDecoder('utf-8');
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){ let c=-1; for(let i=0;i<b.length;i++) c=CRCT[(c^b[i])&255]^(c>>>8); return (c^-1)>>>0; }
+async function streamBytes(u8,S_){ return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(S_)).arrayBuffer()); }
+const inflateRaw=u8=>streamBytes(u8,new DecompressionStream('deflate-raw'));
+const deflateRaw=u8=>streamBytes(u8,new CompressionStream('deflate-raw'));
+function readZip(buf){
+  const u8=new Uint8Array(buf), dv=new DataView(buf);
+  let e=u8.length-22; while(e>=0&&dv.getUint32(e,true)!==0x06054b50) e--;
+  if(e<0) throw new Error('Excel(.xlsx) 파일이 아닙니다.');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const entries=[];
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50) throw new Error('파일 구조를 읽을 수 없습니다.');
+    const nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true);
+    const nameBytes=u8.slice(p+46,p+46+nl);
+    entries.push({name:td.decode(nameBytes),nameBytes,flags:dv.getUint16(p+8,true),method:dv.getUint16(p+10,true),time:dv.getUint16(p+12,true),date:dv.getUint16(p+14,true),crc:dv.getUint32(p+16,true),csize:dv.getUint32(p+20,true),usize:dv.getUint32(p+24,true),off:dv.getUint32(p+42,true)});
+    p+=46+nl+el+cl;
+  }
+  return {u8,dv,entries};
+}
+function rawData(z,e){ const nl=z.dv.getUint16(e.off+26,true), el=z.dv.getUint16(e.off+28,true), s=e.off+30+nl+el; return z.u8.subarray(s,s+e.csize); }
+async function entryText(z,name){
+  const e=z.entries.find(x=>x.name===name); if(!e) return null;
+  const raw=rawData(z,e); return td.decode(e.method===0?raw:await inflateRaw(raw));
+}
+function writeZip(list){
+  const parts=[], cd=[]; let off=0;
+  for(const e of list){
+    const nb=e.nameBytes||te.encode(e.name), fl=e.flags!=null?(e.flags&0x0800):0x0800;
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,fl,true); h.setUint16(8,e.method,true); h.setUint16(10,e.time||0,true); h.setUint16(12,e.date||0x21,true);
+    h.setUint32(14,e.crc,true); h.setUint32(18,e.data.length,true); h.setUint32(22,e.usize,true); h.setUint16(26,nb.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nb,e.data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,fl,true); c.setUint16(10,e.method,true); c.setUint16(12,e.time||0,true); c.setUint16(14,e.date||0x21,true);
+    c.setUint32(16,e.crc,true); c.setUint32(20,e.data.length,true); c.setUint32(24,e.usize,true); c.setUint16(28,nb.length,true); c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nb);
+    off+=30+nb.length+e.data.length;
+  }
+  const cdSize=cd.reduce((a,b)=>a+b.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true); end.setUint16(8,list.length,true); end.setUint16(10,list.length,true); end.setUint32(12,cdSize,true); end.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xmlEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const xmlUnesc=s=>String(s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,d)=>String.fromCharCode(+d)).replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&amp;/g,'&');
+function tagAttrs(tag){ const o={}; tag.replace(/([\w:]+)="([^"]*)"/g,(m,k,v)=>{o[k]=xmlUnesc(v);}); return o; }
+function colIdx(ref){ const m=/^([A-Z]+)/.exec(ref)[1]; let n=0; for(const ch of m) n=n*26+ch.charCodeAt(0)-64; return n; }
+function colName(n){ let s=''; while(n>0){ const r=(n-1)%26; s=String.fromCharCode(65+r)+s; n=Math.floor((n-1)/26); } return s; }
+async function workbookSheets(z){
+  const wb=await entryText(z,'xl/workbook.xml'), rels=await entryText(z,'xl/_rels/workbook.xml.rels');
+  if(!wb||!rels) throw new Error('Excel 통합 문서 정보를 찾을 수 없습니다.');
+  const rmap={}; (rels.match(/<Relationship\b[^>]*>/g)||[]).forEach(t=>{ const a=tagAttrs(t); rmap[a.Id]=a.Target; });
+  return (wb.match(/<sheet\b[^>]*>/g)||[]).map(t=>{ const a=tagAttrs(t); let tg=rmap[a['r:id']]||''; tg=tg.replace(/^\//,''); if(!tg.startsWith('xl/')) tg='xl/'+tg; return {name:a.name,path:tg}; });
+}
+function splitCells(inner){
+  const cells=[], re=/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g; let m;
+  while((m=re.exec(inner))) cells.push({ref:/\br="([A-Z]+\d+)"/.exec(m[0])[1],xml:m[0]});
+  return cells;
+}
+const rowRe=n=>new RegExp('<row r="'+n+'"(?=[\\s>])[^>]*>[\\s\\S]*?<\\/row>');
+function analyzeSheet(xml){
+  let last=0, maxNo=0, lastNo=0;
+  const re=/<row r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m; const info={};
+  while((m=re.exec(xml))){
+    const n=+m[1]; if(n<9||n>5000) continue;
+    const cells=splitCells(m[2]); const f=cells.find(c=>c.ref==='F'+n), b=cells.find(c=>c.ref==='B'+n);
+    const hasF=f&&/<v>[^<]+<\/v>|<is>/.test(f.xml);
+    const bv=b&&/<v>(\d+(?:\.\d+)?)<\/v>/.exec(b.xml);
+    if(bv&&!/t="s"/.test(b.xml)) { maxNo=n; info[n]=+bv[1]; }
+    if(hasF){ last=n; lastNo=bv?+bv[1]:0; }
+  }
+  return {lastRow:last,lastNo,nextRow:last+1,nextNo:info[last+1]||null,maxRow:maxNo};
+}
+function dateSerial(ds){ const [y,m,d]=ds.split('-').map(Number); return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000); }
+const cStyle=x=>{ const m=/\bs="(\d+)"/.exec(x.slice(0,x.indexOf('>')+1)); return m?m[1]:null; };
+function mkNum(ref,s,v){ return '<c r="'+ref+'"'+(s!=null?' s="'+s+'"':'')+'><v>'+v+'</v></c>'; }
+function mkStr(ref,s,v){ return '<c r="'+ref+'"'+(s!=null?' s="'+s+'"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'; }
+function withCached(x,val){
+  const m=/^<c\b([^>]*)>([\s\S]*)<\/c>$/.exec(x); if(!m) return x;
+  const f=/<f>[\s\S]*?<\/f>/.exec(m[2]); if(!f) return x;
+  const attrs=m[1].replace(/\st="[^"]*"/,'')+' t="str"';
+  return '<c'+attrs+'>'+f[0]+'<v>'+xmlEsc(val)+'</v></c>';
+}
+function patchRow(xml,n,spec){
+  const m=rowRe(n).exec(xml); if(!m) throw new Error(n+'행을 찾을 수 없습니다. (표의 끝에 도달했습니다)');
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const cells=splitCells(rm[2]); const map=new Map(cells.map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const get=(col)=>map.get(col);
+  const set=(col,x)=>map.set(col,x);
+  const st=(col,def)=>{ const x=get(col); const s=x?cStyle(x):null; return s!=null?s:def; };
+  set('C',mkNum('C'+n,st('C',null),spec.C));
+  set('D',mkStr('D'+n,st('D',null),spec.D));
+  set('F',/^[1-9]\d{0,14}$/.test(spec.F)?mkNum('F'+n,st('F',null),spec.F):mkStr('F'+n,st('F',null),spec.F));
+  set('H',mkNum('H'+n,st('H',null),spec.H));
+  if(spec.I) set('I',mkStr('I'+n,'153',spec.I));
+  set('J',mkStr('J'+n,st('J',null),spec.J));
+  set('K',mkNum('K'+n,st('K',null),spec.K));
+  if(spec.L) set('L',mkStr('L'+n,'153',spec.L));
+  if(spec.S) set('S',mkStr('S'+n,null,spec.S));
+  if(get('E')) set('E',withCached(get('E'),spec.E));
+  if(get('G')) set('G',withCached(get('G'),spec.G));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,spec.S?19:12)+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+function setRowCell(xml,n,col,val,defStyle){
+  const m=rowRe(n).exec(xml); if(!m) return xml;
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const map=new Map(splitCells(rm[2]).map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const ex=map.get(col), st=ex&&cStyle(ex)!=null?cStyle(ex):defStyle;
+  if(val===''){ if(!ex) return xml; map.set(col,'<c r="'+col+n+'"'+(st!=null?' s="'+st+'"':'')+'/>'); }
+  else map.set(col,mkStr(col+n,st,val));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,colIdx(col))+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+function cellText(xml,n,col,sst){
+  const m=rowRe(n).exec(xml); if(!m) return null;
+  const c=splitCells(m[0]).find(x=>x.ref===col+n); if(!c) return '';
+  const a=tagAttrs(c.xml.slice(0,c.xml.indexOf('>')+1));
+  if(a.t==='inlineStr') return (c.xml.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join('');
+  const v=/<v>([\s\S]*?)<\/v>/.exec(c.xml); if(!v) return '';
+  return a.t==='s'?(sst[+v[1]]||''):xmlUnesc(v[1]);
+}
+function ensureSnHeader(xml){
+  const m=rowRe(8).exec(xml); if(!m) return xml;
+  const rm=/^(<row\b[^>]*>)([\s\S]*?)(<\/row>)$/.exec(m[0]);
+  const cells=splitCells(rm[2]); const map=new Map(cells.map(c=>[colName(colIdx(c.ref)),c.xml]));
+  const L=map.get('L');
+  if(L&&/<v>|<is>/.test(L)) return xml;
+  const k=map.get('K'); const s=(L&&cStyle(L))||(k&&cStyle(k))||null;
+  map.set('L',mkStr('L8',s,'SN'));
+  const ordered=[...map.entries()].sort((a,b)=>colIdx(a[0])-colIdx(b[0])).map(e=>e[1]).join('');
+  const head=rm[1].replace(/spans="(\d+):(\d+)"/,(q,a,b)=>'spans="'+a+':'+Math.max(+b,12)+'"');
+  return xml.slice(0,m.index)+head+ordered+rm[3]+xml.slice(m.index+m[0].length);
+}
+async function patchWorkbook(z,sheetPath,specs,startRow,updates){
+  let xml=await entryText(z,sheetPath);
+  if(!xml) throw new Error('시트를 읽을 수 없습니다.');
+  xml=ensureSnHeader(xml);
+  { const m8=rowRe(8).exec(xml);
+    if(m8){ const sc=splitCells(m8[0]).find(c=>c.ref==='S8'); if(!sc||!/<v>|<is>/.test(sc.xml)){ const lc=splitCells(m8[0]).find(c=>c.ref==='L8'); xml=setRowCell(xml,8,'S','확인',lc?cStyle(lc.xml):null); } } }
+  let sst=[]; const ssx=await entryText(z,'xl/sharedStrings.xml');
+  if(ssx) sst=(ssx.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
+  specs.forEach((sp,i)=>{ xml=patchRow(xml,startRow+i,sp); });
+  let upd=0, skip=[];
+  for(const u of (updates||[])){
+    const f=cellText(xml,u.row,'F',sst);
+    if(f==null||nk(f)!==nk(u.code)){ skip.push(u.row); continue; }
+    xml=setRowCell(xml,u.row,'S',u.text,null); upd++;
+  }
+  const changed=new Map();
+  changed.set(sheetPath,te.encode(xml));
+  const ct=await entryText(z,'[Content_Types].xml');
+  if(ct) changed.set('[Content_Types].xml',te.encode(ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/,'')));
+  const rl=await entryText(z,'xl/_rels/workbook.xml.rels');
+  if(rl) changed.set('xl/_rels/workbook.xml.rels',te.encode(rl.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/,'')));
+  const out=[];
+  for(const e of z.entries){
+    if(e.name==='xl/calcChain.xml') continue;
+    if(changed.has(e.name)){
+      const raw=changed.get(e.name), data=await deflateRaw(raw);
+      out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:8,time:e.time,date:e.date,crc:crc32(raw),usize:raw.length,data});
+    } else out.push({name:e.name,nameBytes:e.nameBytes,flags:e.flags,method:e.method,time:e.time,date:e.date,crc:e.crc,usize:e.usize,data:rawData(z,e)});
+  }
+  return {blob:writeZip(out),upd,skip};
+}
+function okText(evs){
+  if(!evs.length||!evs.every(e=>e.ok)) return '';
+  const last=evs.map(e=>e.okAt).filter(Boolean).sort().pop(), by=evs.map(e=>e.okBy).filter(Boolean).pop();
+  return '확인'+(by?' '+by:'')+(last?' - '+p2(new Date(last).getMonth()+1)+'/'+p2(new Date(last).getDate()):'');
+}
+function rowSpecs(groups){
+  return groups.map(g=>{
+    const prod=S.products[g.code]||{};
+    return {C:dateSerial(g.date),D:g.tech,E:g.techCode,F:g.code,G:prod.name||g.name,H:g.qty,I:g.batch||'',J:g.unit,K:g.unit==='PAC'?g.pack:1,L:g.sn||'',S:okText(S.log.filter(e=>g.ids.includes(e.id)))};
+  });
+}
+async function startExport(file){
+  let z;
+  try{ z=readZip(await file.arrayBuffer()); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
+  let sheets; try{ sheets=await workbookSheets(z); }catch(e){ await alertModal('파일을 열 수 없습니다',esc(e.message),'bad'); return; }
+  const groups=groupPending(), specs=rowSpecs(groups);
+  const updFor=name=>{ const m=new Map(); S.log.forEach(e=>{ if(e.exported&&e.exportRow>0&&e.exportSheet===name){ const a=m.get(e.exportRow)||{row:e.exportRow,code:e.code,evs:[]}; a.evs.push(e); m.set(e.exportRow,a); } }); return [...m.values()].map(u=>({row:u.row,code:u.code,text:okText(u.evs)})); };
+  const infoOf=async path=>analyzeSheet(await entryText(z,path));
+  const res=await modal('<h3>Excel 양식에 추가</h3><label>시트<select id="ex_sheet">'+sheets.map((s,i)=>'<option value="'+i+'">'+esc(s.name)+'</option>').join('')+'</select></label><div id="ex_info" style="margin-top:10px"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="primary" id="ex_ok">추가하고 파일 저장</button><button id="ex_no">취소</button></div>',(el,done)=>{
+      let cur=null;
+      const draw=async()=>{
+        const sh=sheets[+el.querySelector('#ex_sheet').value];
+        const a=await infoOf(sh.path); cur={sh,a};
+        const room=a.maxRow-a.lastRow;
+        el.querySelector('#ex_info').innerHTML='마지막 입력 행: <b>'+a.lastRow+'행 (No.'+a.lastNo+')</b><br>새 출고 <b>'+specs.length+'행</b>을 <b>'+a.nextRow+'행 (No.'+(a.nextNo||'?')+')</b>부터 넣습니다.<br>이미 넣은 행 <b>'+updFor(sh.name).length+'행</b>의 확인 표시(S열)를 갱신합니다.<br>표 끝까지 남은 행: '+room+'행'+(room<specs.length?'<br><b class="bad">남은 행이 부족합니다. 양식의 행을 늘린 뒤 다시 시도하세요.</b>':'')+'<div class="hint" style="margin-top:6px">제품명·SAP 창고는 양식의 수식을 그대로 쓰고, 단위(UoM)·포장내수량은 값으로 입력합니다. SN은 L열, 확인 표시는 S열에 들어갑니다. 행 색은 건드리지 않습니다.</div>';
+        el.querySelector('#ex_ok').disabled=(!specs.length&&!updFor(sh.name).length)||(specs.length>0&&room<specs.length)||!a.lastRow;
+      };
+      el.querySelector('#ex_sheet').onchange=draw; draw();
+      el.querySelector('#ex_ok').onclick=()=>done(cur);
+      el.querySelector('#ex_no').onclick=()=>done(null);
+    });
+  if(!res) return;
+  try{
+    const pr=await patchWorkbook(z,res.sh.path,specs,res.a.nextRow,updFor(res.sh.name)), blob=pr.blob;
+    const base=safeName(file.name.replace(/\.xlsx$/i,''))||'출고파일';
+    download(base+'_'+stamp()+'.xlsx',blob);
+    const exId=uid(); const ids=new Set(groups.flatMap(g=>g.ids));
+    const rowOf=new Map(); groups.forEach((g,i)=>g.ids.forEach(id=>rowOf.set(id,res.a.nextRow+i)));
+    S.log.forEach(e=>{ if(ids.has(e.id)){ e.exported=true; e.exportId=exId; e.exportRow=rowOf.get(e.id); e.exportSheet=res.sh.name; } });
+    S.lastExportId=exId;
+    { const no=specs.length?((res.a.nextNo!=null?res.a.nextNo:res.a.lastNo+1)+specs.length-1):null; S.lastExp={d:fmtMD(new Date().toISOString()),no:(no&&isFinite(no))?no:null}; }
+    save(); renderToday(); renderExportInfo();
+    await alertModal('Excel 파일을 저장했습니다',(specs.length?specs.length+'행을 '+res.a.nextRow+'행부터 추가했습니다.<br>':'')+'확인 표시 '+pr.upd+'행 갱신'+(pr.skip.length?' · <b class="bad">'+pr.skip.length+'행은 제품번호가 달라 건너뜀 ('+pr.skip.slice(0,6).join(', ')+')</b><br>Excel에서 행을 지우거나 옮겼다면 확인 표시를 직접 적어 주세요.':'')+'<br>저장된 파일을 SharePoint에 올릴 때, 다른 분이 먼저 수정했는지 확인하세요.');
+  }catch(e){ await alertModal('Excel 파일을 만들지 못했습니다',esc(e.message),'bad'); }
+}
+
+/* ======================= Excel 읽기/쓰기 (재고·기록 저장) ======================= */
+async function readXlsxRows(buf){
+  const z=readZip(buf); const sheets=await workbookSheets(z);
+  if(!sheets.length) throw new Error('시트가 없습니다.');
+  let sst=[]; const ss=await entryText(z,'xl/sharedStrings.xml');
+  if(ss) sst=(ss.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
+  const xml=await entryText(z,sheets[0].path); const rows=[];
+  const re=/<row\b[^>]*?\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m;
+  while((m=re.exec(xml))){
+    const arr=[];
+    for(const c of splitCells(m[2])){
+      const head=c.xml.slice(0,c.xml.indexOf('>')+1), a=tagAttrs(head), idx=colIdx(c.ref)-1;
+      let v;
+      if(a.t==='inlineStr'){ v=(c.xml.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); }
+      else { const vm=/<v>([\s\S]*?)<\/v>/.exec(c.xml); if(!vm) continue; const raw=xmlUnesc(vm[1]); v=a.t==='s'?sst[+raw]:(a.t==='str'||a.t==='e')?raw:a.t==='b'?raw==='1':Number(raw); }
+      arr[idx]=v;
+    }
+    rows[+m[1]-1]=arr;
+  }
+  return rows.filter(Boolean);
+}
+async function buildXlsx(sheetName,rows){
+  const ws='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="12" width="18" customWidth="1"/></cols><sheetData>'+
+    rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>{ const ref=colName(j+1)+(i+1); if(v===''||v==null) return ''; return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'"'+(i===0?' s="1"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'; }).join('')+'</row>').join('')+'</sheetData></worksheet>';
+  const files={
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xmlEsc(sheetName)+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Malgun Gothic"/></font><font><b/><sz val="11"/><name val="Malgun Gothic"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml':ws
+  };
+  const list=[];
+  for(const [name,txt] of Object.entries(files)){ const raw=te.encode(txt); list.push({name,method:0,crc:crc32(raw),usize:raw.length,data:raw,time:0,date:0x21}); }
+  return writeZip(list);
+}
+
+/* ======================= 재고 파일 가져오기 ======================= */
+function findCols(rows){
+  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,qty:/^(quantity|qty|수량|재고|출고수량)/i,unit:/^(uom|단위)/i};
+  for(let r=0;r<Math.min(rows.length,15);r++){
+    const row=rows[r]||[]; const map={};
+    row.forEach((v,i)=>{ if(typeof v!=='string') return; for(const k in pats) if(map[k]==null&&pats[k].test(v.trim())) map[k]=i; });
+    if(map.code!=null&&map.qty!=null) return {hr:r,map};
+  }
+  return null;
+}
+function parseStock(rows){
+  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material)와 수량(Quantity) 열이 필요합니다.');
+  const out=[], skipped=[];
+  for(let r=f.hr+1;r<rows.length;r++){
+    const row=rows[r]||[]; const g=k=>f.map[k]!=null?row[f.map[k]]:undefined;
+    const code=ncode(g('code')); if(!code) continue;
+    const q=Number(String(g('qty')==null?'':g('qty')).replace(/,/g,''));
+    if(!isFinite(q)||q<=0){ skipped.push(code); continue; }
+    const s=v=>v==null||v===''?'':String(v).trim();
+    out.push({code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()});
+  }
+  return {rows:out,skipped};
+}
+async function loadRowsFromFile(file){
+  if(/\.csv$/i.test(file.name)){
+    const txt=await file.text(); const rows=[]; let row=[],cell='',q=false;
+    for(let i=0;i<txt.length;i++){ const c=txt[i];
+      if(q){ if(c==='"'){ if(txt[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+      else if(c==='"') q=true; else if(c===','){ row.push(cell); cell=''; }
+      else if(c==='\n'||c==='\r'){ if(c==='\r'&&txt[i+1]==='\n') i++; row.push(cell); cell=''; rows.push(row); row=[]; } else cell+=c; }
+    if(cell!==''||row.length){ row.push(cell); rows.push(row); }
+    return rows.map(r=>r.map(v=>{ const n=v.trim(); return /^-?\d+(\.\d+)?$/.test(n)&&!/^0\d/.test(n)?Number(n):v; }));
+  }
+  return readXlsxRows(await file.arrayBuffer());
+}
+const IBASE='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/'+PRE.split('/').filter(Boolean).map(encodeURIComponent).concat(['inbox']).join('/');
+const fmtN=n=>(Math.round(n*1000)/1000).toLocaleString('ko-KR');
+let SK=null, SKH=[], SKST={};
+const skKind=()=>document.querySelector('input[name=sk]:checked').value;
+function skHint(){ $('skHint').textContent=skKind()==='in'?'입고: 올리면 출고 PC가 자동으로 재고에 더합니다. (PC 프로그램이 켜져 있을 때 5분 안에 반영)':'재고조사: 올려 두면 출고 PC에서 담당자가 확인하고 [적용]을 눌러야 반영됩니다. 올린 시각이 재고 기준 시각이 됩니다.'; }
+document.querySelectorAll('input[name=sk]').forEach(r=>r.onchange=skHint);
+$('skFile').onchange=async e=>{
+ SK=null; $('skUp').disabled=true; $('skInfo').innerHTML=''; const f=e.target.files[0]; if(!f) return;
+ try{
+  const p=parseStock(await loadRowsFromFile(f)); if(!p.rows.length) throw new Error('수량이 1 이상인 행이 없습니다.');
+  const codes=new Set(p.rows.map(r=>r.code)).size, total=p.rows.reduce((s,r)=>s+r.qty,0);
+  SK={file:f.name,rows:p.rows,codes,total};
+  $('skInfo').innerHTML='<div class="up-info"><b>'+esc(f.name)+'</b><br>'+p.rows.length+'행 · 제품 '+codes+'종 · 수량 합계 '+fmtN(total)+(p.skipped.length?'<br><span class="sub">수량이 0 이하라서 제외한 행: '+p.skipped.length+'개</span>':'')+'</div>';
+  $('skUp').disabled=false;
+ }catch(err){ $('skInfo').innerHTML='<div class="up-info" style="border-left-color:var(--bad)">'+esc(err.message||String(err))+'</div>'; }
+};
+function newId(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'-'+Math.random().toString(36).slice(2,6); }
+$('skUp').onclick=async()=>{
+ if(!SK||busy||!token) return; const kind=skKind(), kn=kind==='in'?'입고':'재고조사';
+ if(!confirm(kn+' 파일을 올립니다.\n\n파일: '+SK.file+'\n제품 '+SK.codes+'종 · 수량 합계 '+fmtN(SK.total)+'\n\n'+(kind==='in'?'출고 PC에 자동으로 반영됩니다.':'출고 PC에서 [적용]을 눌러야 반영됩니다.')+'\n올릴까요?')) return;
+ busy=true; $('skUp').disabled=true;
+ try{
+  const id=newId(), at=new Date().toISOString();
+  const body={id,kind,file:SK.file,by:who,at,rows:SK.rows};
+  const r=await fetch(IBASE+'/'+encodeURIComponent(id+'.json'),{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},H()),body:JSON.stringify({message:'재고 파일 '+kn+' '+SK.file,content:b64(JSON.stringify(body)),branch:'main'})});
+  if(!r.ok) throw new Error(r.status===401?'토큰이 올바르지 않습니다.':r.status===403||r.status===404?'권한이 없습니다. 토큰의 Contents 권한을 Read and write로 바꾸세요.':'저장 실패 ('+r.status+')');
+  toast(kn+' 파일을 올렸습니다'); SK=null; $('skFile').value=''; $('skInfo').innerHTML='';
+  await skLoad();
+ }catch(err){ toast('올리지 못했습니다: '+err.message); $('skUp').disabled=!SK; }
+ finally{ busy=false; }
+};
+async function skLoad(){
+ if(!token) return; let list=[];
+ try{
+  const r=await fetch(IBASE+'?t='+Date.now(),{headers:H()});
+  if(r.ok) list=(await r.json()).filter(x=>/\.json$/.test(x.name)).sort((a,b)=>a.name<b.name?1:-1).slice(0,15);
+ }catch(e){}
+ try{ const r=await fetch('stockstatus.json?'+Date.now()); SKST=r.ok?(await r.json()).items||{}:{}; }catch(e){}
+ const out=[];
+ for(const x of list){
+  const id=x.name.replace(/\.json$/,''); let m=SKH.find(h=>h.id===id);
+  if(!m){ try{ const r=await fetch(IBASE+'/'+encodeURIComponent(x.name)+'?t='+Date.now(),{headers:Object.assign(H(),{'Accept':'application/vnd.github.raw+json'})}); if(r.ok){ const d=await r.json(); m={id,kind:d.kind,file:d.file,by:d.by,at:d.at,n:(d.rows||[]).length,codes:new Set((d.rows||[]).map(q=>q.code)).size}; } }catch(e){} }
+  if(m) out.push(m);
+ }
+ SKH=out; drawStock();
+}
+function drawStock(){
+ skHint(); const b=$('skBody');
+ b.innerHTML=SKH.length?SKH.map(h=>{ const s=SKST[h.id]; const st=s?(s.status==='applied'?'<span class="tag ok">적용 완료 '+esc(fmtDT(s.at))+'</span>':s.status==='rejected'?'<span class="tag">거절됨 '+esc(fmtDT(s.at))+'</span>':s.status==='cancelled'?'<span class="tag">PC에서 취소됨 '+esc(fmtDT(s.at))+'</span>':'<span class="tag">적용 대기</span>'):'<span class="tag">적용 대기</span>';
+  return '<tr><td>'+esc(fmtDT(h.at))+'</td><td>'+(h.kind==='in'?'입고':'재고조사')+'</td><td>'+esc(h.file)+'</td><td>제품 '+h.codes+'종 · '+h.n+'행</td><td>'+esc(h.by||'')+'</td><td>'+st+'</td></tr>'; }).join(''):'<tr><td colspan="6" class="sub">올린 내역이 없습니다.</td></tr>';
+}
+$('skRef').onclick=skLoad;
+$('tabS').onclick=()=>{view='s';draw();skLoad()};
+
 $('mon').addEventListener('change',showMonth);
 ['wh','q'].forEach(i=>$(i).addEventListener('input',()=>{page=0;draw()}));
 $('pv').onclick=()=>{page--;draw()};$('nx').onclick=()=>{page++;draw()};
