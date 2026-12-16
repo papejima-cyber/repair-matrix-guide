@@ -1130,7 +1130,7 @@ $('lgBody').addEventListener('dblclick',e=>{ if(e.target.closest('button,input')
 const GHTK='ship_gh_token';
 const ghGet=()=>{ try{ return localStorage.getItem(GHTK)||''; }catch(e){ return ''; } };
 function webEvents(){
-  return S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}));
+  return S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,techCode:e.techCode||'',code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}));
 }
 function webPayload(){ const ev=webEvents(); return {updatedAt:new Date().toISOString(),count:ev.length,events:ev}; }
 function b64utf8(str){ const u=te.encode(str); let bin=''; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(bin); }

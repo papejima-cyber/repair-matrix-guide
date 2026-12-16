@@ -74,7 +74,7 @@ function drawMain(){
  $('body').innerHTML=r.slice(page*PAGE,page*PAGE+PAGE).map(e=>{const x=eff(e);
   const mark=token?`<input type="checkbox" data-id="${esc(e.id)}" ${x.ok?'checked':''}> `:'';
   const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' '+esc(x.by):''}${x.at?' - '+ymd(x.at):''}</span>`:'<span class="tag">미확인</span>';
-  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||`<tr><td colspan="9" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
+  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}${e.techCode?' ('+esc(e.techCode)+')':''}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||`<tr><td colspan="9" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
  $('pg').textContent=(page+1)+' / '+pages; $('pv').disabled=page<=0; $('nx').disabled=page>=pages-1;
  $('btnAll').style.display=token&&view==='p'?'':'none';
 }
@@ -145,7 +145,7 @@ async function pullC(){
   const r=await fetch('confirm.json?'+Date.now());if(r.ok)C=(await r.json()).items||{};
  }catch(e){}
 }
-function fillTechs(){const cur=$('wh').value;const set=new Set([...ALL.values()].map(e=>e.tech));$('wh').innerHTML='<option value="">전체 출고자</option>'+[...set].sort().map(n=>`<option>${esc(n)}</option>`).join('');$('wh').value=cur;}
+function fillTechs(){const cur=$('wh').value;const m=new Map();[...ALL.values()].forEach(e=>{if(!m.has(e.tech)||(!m.get(e.tech)&&e.techCode))m.set(e.tech,e.techCode||'');});$('wh').innerHTML='<option value="">전체 출고자</option>'+[...m.keys()].sort().map(n=>`<option value="${esc(n)}">${esc(n)}${m.get(n)?' ('+esc(m.get(n))+')':''}</option>`).join('');$('wh').value=cur;}
 async function init(){
  try{const d=await j('pending.json');PEND=d.events||[];addEvents(PEND);$('upd').textContent='출고 내역 갱신: '+new Date(d.updatedAt).toLocaleString('ko-KR');}
  catch(e){$('err').textContent='출고 내역을 불러오지 못했습니다. 관리자가 아직 게시하지 않았을 수 있습니다.';}
