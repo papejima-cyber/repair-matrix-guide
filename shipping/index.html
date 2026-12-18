@@ -391,12 +391,13 @@ async function startExport(file){
 }
 
 /* ======================= Excel 읽기/쓰기 (재고·기록 저장) ======================= */
+function pickSheet(sheets){ return sheets.find(s=>/(^|[^A-Za-z])RC([^A-Za-z]|$)/i.test(s.name||''))||sheets[0]; }
 async function readXlsxRows(buf){
   const z=readZip(buf); const sheets=await workbookSheets(z);
   if(!sheets.length) throw new Error('시트가 없습니다.');
   let sst=[]; const ss=await entryText(z,'xl/sharedStrings.xml');
   if(ss) sst=(ss.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
-  const xml=await entryText(z,sheets[0].path); const rows=[];
+  const xml=await entryText(z,pickSheet(sheets).path); const rows=[];
   const re=/<row\b[^>]*?\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m;
   while((m=re.exec(xml))){
     const arr=[];
@@ -428,27 +429,39 @@ async function buildXlsx(sheetName,rows){
 }
 
 /* ======================= 재고 파일 가져오기 ======================= */
+function toYmd(v){
+  if(v==null||v==='') return '';
+  if(typeof v==='number'){ if(v>20000&&v<80000){ const d=new Date(Math.round((v-25569)*864e5)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); } return ''; }
+  const m=/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(String(v)); return m?m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'):'';
+}
+function inKey(r){ return (r.ido||r.dn)?[r.ido||'',r.dn||'',r.code,r.batch||'',r.sn||'',r.qty].join('|'):''; }
 function findCols(rows){
-  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,qty:/^(quantity|qty|수량|재고|출고수량)/i,unit:/^(uom|단위)/i};
+  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드|article\s*no)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,unit:/^(uom|단위|base\s*unit)/i,date:/^(창고\s*입고일|입고일)/,dn:/^delivery\s*no/i,ido:/^inbound\s*do/i};
+  const qre=/^(quantity|qty|수량|재고|출고수량)/i;
   for(let r=0;r<Math.min(rows.length,15);r++){
-    const row=rows[r]||[]; const map={};
-    row.forEach((v,i)=>{ if(typeof v!=='string') return; for(const k in pats) if(map[k]==null&&pats[k].test(v.trim())) map[k]=i; });
+    const row=rows[r]||[]; const map={}, qs=[];
+    row.forEach((v,i)=>{ if(typeof v!=='string') return; const s=v.trim(); if(qre.test(s)) qs.push(i); for(const k in pats) if(map[k]==null&&pats[k].test(s)) map[k]=i; });
+    if(qs.length){ const b=qs.find(i=>/^base\s*unit/i.test(String(row[i-1]==null?'':row[i-1]).trim())); map.qty=b!=null?b:qs[0]; }
     if(map.code!=null&&map.qty!=null) return {hr:r,map};
   }
   return null;
 }
 function parseStock(rows){
-  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material)와 수량(Quantity) 열이 필요합니다.');
-  const out=[], skipped=[];
+  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material 또는 Article no.)와 수량(Quantity) 열이 필요합니다.');
+  const out=[], skipped=[]; let noDate=0;
   for(let r=f.hr+1;r<rows.length;r++){
     const row=rows[r]||[]; const g=k=>f.map[k]!=null?row[f.map[k]]:undefined;
     const code=ncode(g('code')); if(!code) continue;
     const q=Number(String(g('qty')==null?'':g('qty')).replace(/,/g,''));
     if(!isFinite(q)||q<=0){ skipped.push(code); continue; }
     const s=v=>v==null||v===''?'':String(v).trim();
-    out.push({code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()});
+    let d=''; if(f.map.date!=null){ d=toYmd(g('date')); if(!d){ noDate++; continue; } }
+    const o={code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()};
+    if(d) o.d=d; const dn=s(g('dn')), ido=s(g('ido')); if(dn) o.dn=dn; if(ido) o.ido=ido;
+    const k=inKey(o); if(k) o.k=k;
+    out.push(o);
   }
-  return {rows:out,skipped};
+  return {rows:out,skipped,noDate,hasDate:f.map.date!=null};
 }
 async function loadRowsFromFile(file){
   if(/\.csv$/i.test(file.name)){
@@ -472,15 +485,17 @@ $('skFile').onchange=async e=>{
  SK=null; $('skUp').disabled=true; $('skInfo').innerHTML=''; const f=e.target.files[0]; if(!f) return;
  try{
   const p=parseStock(await loadRowsFromFile(f)); if(!p.rows.length) throw new Error('수량이 1 이상인 행이 없습니다.');
+  const ds=[...new Set(p.rows.map(r=>r.d).filter(Boolean))].sort();
   const codes=new Set(p.rows.map(r=>r.code)).size, total=p.rows.reduce((s,r)=>s+r.qty,0);
   SK={file:f.name,rows:p.rows,codes,total};
-  $('skInfo').innerHTML='<div class="up-info"><b>'+esc(f.name)+'</b><br>'+p.rows.length+'행 · 제품 '+codes+'종 · 수량 합계 '+fmtN(total)+(p.skipped.length?'<br><span class="sub">수량이 0 이하라서 제외한 행: '+p.skipped.length+'개</span>':'')+'</div>';
+  $('skInfo').innerHTML='<div class="up-info"><b>'+esc(f.name)+'</b><br>'+p.rows.length+'행 · 제품 '+codes+'종 · 수량 합계 '+fmtN(total)+(p.skipped.length?'<br><span class="sub">수량이 0 이하라서 제외한 행: '+p.skipped.length+'개</span>':'')+(p.noDate?'<br><span class="sub">창고입고일이 없어 제외한 행: '+p.noDate+'개 (입고 전)</span>':'')+(ds.length?'<br><span class="sub">창고입고일 '+ds[0]+(ds[ds.length-1]!==ds[0]?' ~ '+ds[ds.length-1]:'')+'</span>':'')+'</div>';
   $('skUp').disabled=false;
  }catch(err){ $('skInfo').innerHTML='<div class="up-info" style="border-left-color:var(--bad)">'+esc(err.message||String(err))+'</div>'; }
 };
 function newId(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'-'+Math.random().toString(36).slice(2,6); }
 $('skUp').onclick=async()=>{
  if(!SK||busy||!token) return; const kind=skKind(), kn=kind==='in'?'입고':'재고조사';
+ if(kind==='in'&&SKH.some(h=>h.kind==='in'&&h.file===SK.file&&!(SKST[h.id]&&['cancelled','rejected'].includes(SKST[h.id].status)))){ alert('같은 이름의 입고 파일을 이미 올렸습니다.\n\n다시 올리려면 출고 PC의 입고 내역에서 먼저 [취소]하세요.'); return; }
  if(!confirm(kn+' 파일을 올립니다.\n\n파일: '+SK.file+'\n제품 '+SK.codes+'종 · 수량 합계 '+fmtN(SK.total)+'\n\n'+(kind==='in'?'출고 PC에 자동으로 반영됩니다.':'출고 PC에서 [적용]을 눌러야 반영됩니다.')+'\n올릴까요?')) return;
  busy=true; $('skUp').disabled=true;
  try{
@@ -510,7 +525,7 @@ async function skLoad(){
 }
 function drawStock(){
  skHint(); const b=$('skBody');
- b.innerHTML=SKH.length?SKH.map(h=>{ const s=SKST[h.id]; const st=s?(s.status==='applied'?'<span class="tag ok">적용 완료 '+esc(fmtDT(s.at))+'</span>':s.status==='rejected'?'<span class="tag">거절됨 '+esc(fmtDT(s.at))+'</span>':s.status==='cancelled'?'<span class="tag">PC에서 취소됨 '+esc(fmtDT(s.at))+'</span>':'<span class="tag">적용 대기</span>'):'<span class="tag">적용 대기</span>';
+ b.innerHTML=SKH.length?SKH.map(h=>{ const s=SKST[h.id]; const st=s?(s.status==='applied'?'<span class="tag ok">적용 완료 '+esc(fmtDT(s.at))+'</span>':s.status==='rejected'?'<span class="tag">거절됨 '+esc(fmtDT(s.at))+'</span>':s.status==='skipped'?'<span class="tag">건너뜀 (이미 반영됨) '+esc(fmtDT(s.at))+'</span>':s.status==='cancelled'?'<span class="tag">PC에서 취소됨 '+esc(fmtDT(s.at))+'</span>':'<span class="tag">적용 대기</span>'):'<span class="tag">적용 대기</span>';
   return '<tr><td>'+esc(fmtDT(h.at))+'</td><td>'+(h.kind==='in'?'입고':'재고조사')+'</td><td>'+esc(h.file)+'</td><td>제품 '+h.codes+'종 · '+h.n+'행</td><td>'+esc(h.by||'')+'</td><td>'+st+'</td></tr>'; }).join(''):'<tr><td colspan="6" class="sub">올린 내역이 없습니다.</td></tr>';
 }
 $('skRef').onclick=skLoad;

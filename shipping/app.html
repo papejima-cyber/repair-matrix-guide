@@ -389,7 +389,8 @@ function stockRows(code){
   const st=S.stock, out=[];
   if(!st.baselineAt) return out;
   for(const r of st.base) if(r.code===code) out.push(r);
-  for(const i of st.ins) if(new Date(i.ts)>=new Date(st.baselineAt)) for(const r of i.rows) if(r.code===code) out.push(r);
+  const bd=localDate(new Date(st.baselineAt)), bt=new Date(st.baselineAt);
+  for(const i of st.ins) for(const r of i.rows) if(r.code===code&&(r.d?r.d>bd:new Date(i.ts)>=bt)) out.push(r);
   return out;
 }
 function totalStock(code){
@@ -931,12 +932,13 @@ async function startExport(file){
 }
 
 /* ======================= Excel 읽기/쓰기 (재고·기록 저장) ======================= */
+function pickSheet(sheets){ return sheets.find(s=>/(^|[^A-Za-z])RC([^A-Za-z]|$)/i.test(s.name||''))||sheets[0]; }
 async function readXlsxRows(buf){
   const z=readZip(buf); const sheets=await workbookSheets(z);
   if(!sheets.length) throw new Error('시트가 없습니다.');
   let sst=[]; const ss=await entryText(z,'xl/sharedStrings.xml');
   if(ss) sst=(ss.match(/<si\b[\s\S]*?<\/si>|<si\/>/g)||[]).map(si=>{ si=si.replace(/<rPh\b[\s\S]*?<\/rPh>/g,''); return (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>xmlUnesc(t.replace(/<[^>]+>/g,''))).join(''); });
-  const xml=await entryText(z,sheets[0].path); const rows=[];
+  const xml=await entryText(z,pickSheet(sheets).path); const rows=[];
   const re=/<row\b[^>]*?\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g; let m;
   while((m=re.exec(xml))){
     const arr=[];
@@ -968,27 +970,39 @@ async function buildXlsx(sheetName,rows){
 }
 
 /* ======================= 재고 파일 가져오기 ======================= */
+function toYmd(v){
+  if(v==null||v==='') return '';
+  if(typeof v==='number'){ if(v>20000&&v<80000){ const d=new Date(Math.round((v-25569)*864e5)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); } return ''; }
+  const m=/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(String(v)); return m?m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'):'';
+}
+function inKey(r){ return (r.ido||r.dn)?[r.ido||'',r.dn||'',r.code,r.batch||'',r.sn||'',r.qty].join('|'):''; }
 function findCols(rows){
-  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,qty:/^(quantity|qty|수량|재고|출고수량)/i,unit:/^(uom|단위)/i};
+  const pats={code:/^(material|제품코드|제품번호|품번|code|ref|sap\s*코드|article\s*no)/i,name:/(description|제품명|품명)/i,sn:/(serial|^sn$|일련)/i,batch:/(batch|배치)/i,unit:/^(uom|단위|base\s*unit)/i,date:/^(창고\s*입고일|입고일)/,dn:/^delivery\s*no/i,ido:/^inbound\s*do/i};
+  const qre=/^(quantity|qty|수량|재고|출고수량)/i;
   for(let r=0;r<Math.min(rows.length,15);r++){
-    const row=rows[r]||[]; const map={};
-    row.forEach((v,i)=>{ if(typeof v!=='string') return; for(const k in pats) if(map[k]==null&&pats[k].test(v.trim())) map[k]=i; });
+    const row=rows[r]||[]; const map={}, qs=[];
+    row.forEach((v,i)=>{ if(typeof v!=='string') return; const s=v.trim(); if(qre.test(s)) qs.push(i); for(const k in pats) if(map[k]==null&&pats[k].test(s)) map[k]=i; });
+    if(qs.length){ const b=qs.find(i=>/^base\s*unit/i.test(String(row[i-1]==null?'':row[i-1]).trim())); map.qty=b!=null?b:qs[0]; }
     if(map.code!=null&&map.qty!=null) return {hr:r,map};
   }
   return null;
 }
 function parseStock(rows){
-  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material)와 수량(Quantity) 열이 필요합니다.');
-  const out=[], skipped=[];
+  const f=findCols(rows); if(!f) throw new Error('열 이름을 찾지 못했습니다. 제품번호(Material 또는 Article no.)와 수량(Quantity) 열이 필요합니다.');
+  const out=[], skipped=[]; let noDate=0;
   for(let r=f.hr+1;r<rows.length;r++){
     const row=rows[r]||[]; const g=k=>f.map[k]!=null?row[f.map[k]]:undefined;
     const code=ncode(g('code')); if(!code) continue;
     const q=Number(String(g('qty')==null?'':g('qty')).replace(/,/g,''));
     if(!isFinite(q)||q<=0){ skipped.push(code); continue; }
     const s=v=>v==null||v===''?'':String(v).trim();
-    out.push({code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()});
+    let d=''; if(f.map.date!=null){ d=toYmd(g('date')); if(!d){ noDate++; continue; } }
+    const o={code,name:s(g('name')),sn:s(g('sn')),batch:s(g('batch')),qty:Math.round(q*1000)/1000,unit:s(g('unit')).toUpperCase()};
+    if(d) o.d=d; const dn=s(g('dn')), ido=s(g('ido')); if(dn) o.dn=dn; if(ido) o.ido=ido;
+    const k=inKey(o); if(k) o.k=k;
+    out.push(o);
   }
-  return {rows:out,skipped};
+  return {rows:out,skipped,noDate,hasDate:f.map.date!=null};
 }
 async function loadRowsFromFile(file){
   if(/\.csv$/i.test(file.name)){
@@ -1002,18 +1016,49 @@ async function loadRowsFromFile(file){
   }
   return readXlsxRows(await file.arrayBuffer());
 }
+
+/* 입고 중복·날짜 판정 */
+const webSt=()=>{ const st=S.stock; if(!st.web) st.web={}; if(!st.pend) st.pend=[]; return st; };
+function planIn(rows,fname){
+  const st=S.stock, dupName=st.ins.some(i=>i.file===fname);
+  const have=new Set(); st.ins.forEach(i=>i.rows.forEach(r=>{ if(r.k) have.add(r.k); }));
+  const fresh=[]; let skip=0;
+  rows.forEach(r=>{ const k=r.k||inKey(r); if(k&&have.has(k)) skip++; else fresh.push(Object.assign({},r,k?{k}:{})); });
+  const bd=st.baselineAt?localDate(new Date(st.baselineAt)):null; let same=0,before=0;
+  if(bd) fresh.forEach(r=>{ if(!r.d) return; if(r.d===bd) same++; else if(r.d<bd) before++; });
+  return {dupName,fresh,skip,same,before,bd};
+}
+function warnHtml(pl){
+  if(!pl.same&&!pl.before) return '';
+  const md=d=>d.slice(5).replace('-','/');
+  return '<div class="bad" style="margin-top:8px;padding:8px 10px;border:1px solid #e8b4b4;background:#fdeeee;border-radius:6px"><b>날짜를 확인하세요</b>'+
+    (pl.same?'<br>입고일이 재고조사일('+md(pl.bd)+')과 같은 줄 '+pl.same+'개 — 재고조사일에는 입고가 없어야 하므로 재고에 반영되지 않습니다.':'')+
+    (pl.before?'<br>입고일이 재고조사일('+md(pl.bd)+')보다 이전인 줄 '+pl.before+'개 — 이미 재고조사에 포함된 것으로 보고 재고에 반영되지 않습니다.':'')+'</div>';
+}
+function insEntry(id,file,rows,fallbackTs){
+  const ds=rows.map(r=>r.d).filter(Boolean).sort();
+  return {id,ts:ds.length?new Date(ds[0]+'T00:00:00').toISOString():fallbackTs,file,rows:rows.map(r=>{ const o={code:r.code,sn:r.sn,batch:r.batch,qty:r.qty}; if(r.d) o.d=r.d; if(r.k) o.k=r.k; return o; })};
+}
 let stockMode='base';
 async function importStock(file,mode){
   let parsed;
   try{ parsed=parseStock(await loadRowsFromFile(file)); }catch(e){ await alertModal('파일을 읽지 못했습니다',esc(e.message),'bad'); return; }
-  const rows=parsed.rows; if(!rows.length){ await alertModal('가져올 재고가 없습니다','수량이 1 이상인 행이 없습니다.','bad'); return; }
+  let rows=parsed.rows; if(!rows.length){ await alertModal('가져올 재고가 없습니다',parsed.noDate?'창고입고일이 없는 줄만 있습니다. (입고 전 줄은 제외됩니다)':'수량이 1 이상인 행이 없습니다.','bad'); return; }
+  let plan=null, extra='';
+  if(mode==='in'){
+    plan=planIn(rows,file.name);
+    if(plan.dupName){ await alertModal('이미 반영된 파일입니다','같은 이름의 입고 파일이 이미 반영되어 있습니다.<br>다시 반영하려면 입고 내역에서 먼저 [취소]하세요.','bad'); return; }
+    if(!plan.fresh.length){ await alertModal('새로 더할 입고가 없습니다','이 파일의 줄은 모두 이미 반영된 입고입니다. ('+plan.skip+'줄)','bad'); return; }
+    rows=plan.fresh;
+    extra=(plan.skip?'<div class="hint">이미 반영된 줄 '+plan.skip+'개는 건너뜁니다.</div>':'')+(parsed.noDate?'<div class="hint">창고입고일이 없어 제외한 줄: '+parsed.noDate+'개</div>':'')+warnHtml(plan);
+  }
   const unknown=[...new Set(rows.filter(r=>!S.products[r.code]).map(r=>r.code))];
   const total=rows.reduce((s,r)=>s+r.qty,0), codes=new Set(rows.map(r=>r.code)).size;
   const nowLocal=(()=>{ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+p2(d.getMinutes()).replace(/^/,':'); })();
   const res=await modal('<h3>'+(mode==='base'?'재고조사 파일 불러오기':'입고 파일 불러오기')+'</h3>'+
     '<div>파일: <b>'+esc(file.name)+'</b><br>'+rows.length+'행 · 제품 '+codes+'종 · 수량 합계 '+fmtN(total)+'</div>'+
     (parsed.skipped.length?'<div class="hint">수량이 0 이하라서 제외한 행: '+parsed.skipped.length+'개</div>':'')+
-    (unknown.length?'<div style="margin-top:8px" class="bad">제품 목록에 없는 제품번호 '+unknown.length+'종: '+esc(unknown.slice(0,8).join(', '))+(unknown.length>8?' 외':'')+'</div><label style="color:inherit"><input type="checkbox" id="im_add" checked> 목록에 없는 제품은 새 제품으로 추가</label>':'')+
+    extra+(unknown.length?'<div style="margin-top:8px" class="bad">제품 목록에 없는 제품번호 '+unknown.length+'종: '+esc(unknown.slice(0,8).join(', '))+(unknown.length>8?' 외':'')+'</div><label style="color:inherit"><input type="checkbox" id="im_add" checked> 목록에 없는 제품은 새 제품으로 추가</label>':'')+
     (mode==='base'?'<label>재고조사 기준 일시<input type="datetime-local" id="im_at" value="'+nowLocal+'"></label><div class="hint">이 시각 이후의 출고부터 재고에서 차감됩니다. 기존 재고 기준과 이 시각 이전의 입고는 대체됩니다.</div>':'')+
     '<div class="row" style="margin-top:14px"><button class="primary" data-ok>가져오기</button><button data-no>취소</button></div>',(el,done)=>{
       el.querySelector('[data-no]').onclick=()=>done(null);
@@ -1027,12 +1072,12 @@ async function importStock(file,mode){
         S.products[c]={code:c,name:r.name||c,unit:r.unit==='M'?'M':'PC',pack:1,track:hasSn?'S':hasB?'B':'N',needSn:hasSn,needBatch:hasB}; }
     } else use=rows.filter(r=>S.products[r.code]);
   }
-  const clean=use.map(r=>({code:r.code,sn:r.sn,batch:r.batch,qty:r.qty}));
+  const clean=use.map(r=>{ const o={code:r.code,sn:r.sn,batch:r.batch,qty:r.qty}; if(mode==='in'){ if(r.d) o.d=r.d; if(r.k) o.k=r.k; } return o; });
   if(mode==='base'){
     const at=res.at?new Date(res.at).toISOString():new Date().toISOString();
     S.stock.baselineAt=at; S.stock.baseFile=file.name; S.stock.base=clean;
   } else {
-    S.stock.ins.push({id:uid(),ts:new Date().toISOString(),file:file.name,rows:clean});
+    S.stock.ins.push(insEntry(uid(),file.name,clean,new Date().toISOString()));
   }
   save(); renderStock(); toast((mode==='base'?'재고조사 기준을 설정했습니다':'입고를 반영했습니다')+' ('+clean.length+'행)',3000);
 }
@@ -1061,7 +1106,7 @@ function renderStock(){
   $('stBody').innerHTML=on?(out.join('')||'<tr><td colspan="7" class="hint">표시할 제품이 없습니다.</td></tr>'):'<tr><td colspan="7" class="hint">재고조사 파일을 불러오면 표시됩니다.</td></tr>';
   $('inList').innerHTML=st.ins.slice().reverse().map(i=>{
     const codes=new Set(i.rows.map(r=>r.code)).size;
-    let h='<div class="inrow"><span class="dt">'+fmtDT(i.ts)+'</span><span>'+codes+'품목</span><span class="hint" style="flex:1">'+esc(i.file)+'</span><button data-in-more="'+i.id+'">'+(inOpen===i.id?'닫기':'자세히')+'</button><button data-undo-in="'+i.id+'">취소</button></div>';
+    let h='<div class="inrow"><span class="dt">'+(i.rows.some(r=>r.d)?fmtMD(i.ts):fmtDT(i.ts))+'</span><span>'+codes+'품목</span><span class="hint" style="flex:1">'+esc(i.file)+'</span><button data-in-more="'+i.id+'">'+(inOpen===i.id?'닫기':'자세히')+'</button><button data-undo-in="'+i.id+'">취소</button></div>';
     if(inOpen===i.id){
       const m=new Map(); i.rows.forEach(r=>m.set(r.code,(m.get(r.code)||0)+r.qty));
       h+='<div class="indet"><table><tbody>'+[...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([c,qq])=>{ const p=S.products[c]||{}; return '<tr><td class="mono">'+esc(c)+'</td><td>'+esc(p.name||'')+'</td><td class="num">+'+fmtN(qq)+' '+(p.unit==='M'?'M':'PC')+'</td></tr>'; }).join('')+'</tbody></table></div>';
@@ -1234,7 +1279,6 @@ $('autoPub').onchange=async e=>{
 setInterval(autoPub,5*60*1000);
 
 /* ======================= 웹에서 올린 재고 파일 받기 ======================= */
-const webSt=()=>{ const st=S.stock; if(!st.web) st.web={}; if(!st.pend) st.pend=[]; return st; };
 function addUnknownProducts(rows){
   for(const c of new Set(rows.filter(r=>!S.products[r.code]).map(r=>r.code))){
     const r=rows.find(x=>x.code===c), hasSn=rows.some(x=>x.code===c&&x.sn), hasB=rows.some(x=>x.code===c&&x.batch);
@@ -1245,7 +1289,9 @@ function cleanWebRows(rows){
   const s=v=>v==null?'':String(v).trim(), out=[];
   for(const r of (Array.isArray(rows)?rows:[])){
     const code=ncode(r&&r.code).slice(0,40), q=Number(r&&r.qty); if(!code||!isFinite(q)||q<=0) continue;
-    out.push({code,name:s(r.name).slice(0,200),sn:s(r.sn).slice(0,60),batch:s(r.batch).slice(0,60),qty:Math.round(q*1000)/1000,unit:s(r.unit).toUpperCase().slice(0,4)});
+    const o={code,name:s(r.name).slice(0,200),sn:s(r.sn).slice(0,60),batch:s(r.batch).slice(0,60),qty:Math.round(q*1000)/1000,unit:s(r.unit).toUpperCase().slice(0,4)};
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s(r.d))) o.d=s(r.d); if(s(r.k)) o.k=s(r.k).slice(0,200);
+    out.push(o);
   }
   return out;
 }
@@ -1278,11 +1324,17 @@ async function pullInbox(){
     const meta={kind:d&&d.kind==='base'?'base':'in',file:String((d&&d.file)||name).slice(0,120),by:String((d&&d.by)||'').slice(0,40),ts:up,n:rows.length,codes:new Set(rows.map(r=>r.code)).size};
     if(!rows.length){ st.web[id]=Object.assign(meta,{status:'rejected',at:now}); n++; continue; }
     if(meta.kind==='in'){
-      addUnknownProducts(rows);
-      st.ins.push({id:'web-'+id,ts:up,file:meta.file,rows:rows.map(r=>({code:r.code,sn:r.sn,batch:r.batch,qty:r.qty})),web:true});
-      st.web[id]=Object.assign(meta,{status:'applied',at:now});
+      const pl=planIn(rows,meta.file);
+      if(pl.dupName||!pl.fresh.length){ st.web[id]=Object.assign(meta,{status:'skipped',at:now,skip:pl.skip,why:pl.dupName?'name':'rows'}); }
+      else if(pl.same||pl.before){
+        st.pend.push({id,kind:'in',file:meta.file,ts:up,by:meta.by,rows:pl.fresh,warn:{same:pl.same,before:pl.before,bd:pl.bd,skip:pl.skip}});
+        st.web[id]=Object.assign(meta,{status:'pending',at:now});
+      } else {
+        addUnknownProducts(pl.fresh); st.ins.push(Object.assign(insEntry('web-'+id,meta.file,pl.fresh,up),{web:true}));
+        st.web[id]=Object.assign(meta,{status:'applied',at:now,skip:pl.skip});
+      }
     } else {
-      st.pend.push({id,file:meta.file,ts:up,by:meta.by,rows});
+      st.pend.push({id,kind:'base',file:meta.file,ts:up,by:meta.by,rows});
       st.web[id]=Object.assign(meta,{status:'pending',at:now});
     }
     n++;
@@ -1306,12 +1358,13 @@ function renderWebBox(){
   b.classList.toggle('hidden',!showable); if(!showable){ b.innerHTML=''; return; }
   let h='<div class="webbox"><div class="row" style="justify-content:space-between"><b>웹에서 올린 재고 파일</b><button id="btnInbox">지금 확인</button></div>';
   for(const p of st.pend){
-    const codes=new Set(p.rows.map(r=>r.code)).size, tot=p.rows.reduce((s,r)=>s+r.qty,0);
-    h+='<div style="margin:8px 0;padding:10px;border:1px solid #ecd28b;background:#fff8e6;border-radius:6px"><b>재고조사 파일 받음</b> <span class="hint">'+esc(fmtDT(p.ts))+' 업로드'+(p.by?' · '+esc(p.by):'')+'</span><br>'+esc(p.file)+' · 제품 '+codes+'종 · 수량 합계 '+fmtN(tot)+'<div class="hint">적용하면 이 파일이 재고 기준이 되고 기준 시각은 업로드 시각('+esc(fmtDT(p.ts))+')입니다. 적용 전에 백업 파일을 자동으로 저장합니다.</div><div class="row" style="margin-top:8px"><button class="primary" data-pend-ok="'+esc(p.id)+'">적용</button><button data-pend-no="'+esc(p.id)+'">거절</button></div></div>';
+    const codes=new Set(p.rows.map(r=>r.code)).size, tot=p.rows.reduce((s,r)=>s+r.qty,0), isIn=p.kind==='in';
+    const wr=isIn&&p.warn?warnHtml({same:p.warn.same,before:p.warn.before,bd:p.warn.bd}):'';
+    h+='<div style="margin:8px 0;padding:10px;border:1px solid #ecd28b;background:#fff8e6;border-radius:6px"><b>'+(isIn?'입고 파일 받음 · 날짜 확인 필요':'재고조사 파일 받음')+'</b> <span class="hint">'+esc(fmtDT(p.ts))+' 업로드'+(p.by?' · '+esc(p.by):'')+'</span><br>'+esc(p.file)+' · 제품 '+codes+'종 · 수량 합계 '+fmtN(tot)+(isIn&&p.warn&&p.warn.skip?' <span class="hint">(이미 반영된 '+p.warn.skip+'줄 제외)</span>':'')+wr+(isIn?'<div class="hint">[적용]을 눌러도 재고조사일 이전·당일 입고 줄은 재고에 더해지지 않습니다.</div>':'<div class="hint">적용하면 이 파일이 재고 기준이 되고 기준 시각은 업로드 시각('+esc(fmtDT(p.ts))+')입니다. 적용 전에 백업 파일을 자동으로 저장합니다.</div>')+'<div class="row" style="margin-top:8px"><button class="primary" data-pend-ok="'+esc(p.id)+'">적용</button><button data-pend-no="'+esc(p.id)+'">거절</button></div></div>';
   }
   const rec=ids.filter(i=>st.web[i].status!=='pending').slice(0,3);
   for(const i of rec){
-    const w=st.web[i], kn=w.kind==='in'?'입고':'재고조사', stt=w.status==='applied'?'적용됨':w.status==='rejected'?'거절됨':'취소됨';
+    const w=st.web[i], kn=w.kind==='in'?'입고':'재고조사', stt=w.status==='applied'?'적용됨'+(w.skip?' (중복 '+w.skip+'줄 건너뜀)':''):w.status==='rejected'?'거절됨':w.status==='skipped'?(w.why==='name'?'건너뜀 (같은 파일명 이미 반영)':'건너뜀 (이미 반영된 줄)'):'취소됨';
     h+='<div class="wl"><span class="dt">'+esc(fmtDT(w.at))+'</span><span>'+kn+' '+w.codes+'품목 '+stt+'</span><span class="hint">('+esc(w.file)+')</span></div>';
   }
   if(!st.pend.length&&!rec.length) h+='<div class="hint">아직 받은 파일이 없습니다. 담당자가 웹에서 올리면 여기에 표시됩니다.</div>';
@@ -1321,9 +1374,19 @@ $('webBox').onclick=async e=>{
   if(e.target.closest('#btnInbox')){ inboxCheck(true); return; }
   const ok=e.target.closest('[data-pend-ok]'), no=e.target.closest('[data-pend-no]'); if(!ok&&!no) return;
   const st=webSt(), id=(ok||no).dataset[ok?'pendOk':'pendNo'], p=st.pend.find(x=>x.id===id); if(!p) return;
+  const kn=p.kind==='in'?'입고':'재고조사';
   if(no){
-    if(!await confirmModal('이 재고조사 파일을 거절할까요?','재고에는 반영되지 않습니다.','거절하기')) return;
+    if(!await confirmModal('이 '+kn+' 파일을 거절할까요?','재고에는 반영되지 않습니다.','거절하기')) return;
     st.pend=st.pend.filter(x=>x.id!==id); st.web[id].status='rejected'; st.web[id].at=new Date().toISOString(); save(); renderStock();
+    try{ await publishStockStatus(true); }catch(err){} return;
+  }
+  if(p.kind==='in'){
+    const pl=planIn(p.rows,p.file);
+    if(pl.dupName||!pl.fresh.length){ await alertModal('새로 더할 입고가 없습니다','이미 반영된 파일이거나 줄입니다.','bad'); st.pend=st.pend.filter(x=>x.id!==id); st.web[id].status='skipped'; st.web[id].why=pl.dupName?'name':'rows'; st.web[id].at=new Date().toISOString(); save(); renderStock(); try{ await publishStockStatus(true); }catch(err){} return; }
+    if(!await confirmModal('입고를 적용할까요?',esc(p.file)+' · '+pl.fresh.length+'줄'+warnHtml(pl),'적용하기')) return;
+    addUnknownProducts(pl.fresh); st.ins.push(Object.assign(insEntry('web-'+id,p.file,pl.fresh,p.ts),{web:true}));
+    st.pend=st.pend.filter(x=>x.id!==id); st.web[id].status='applied'; st.web[id].at=new Date().toISOString();
+    save(); renderStock(); toast('입고를 적용했습니다 ('+pl.fresh.length+'줄)',3000);
     try{ await publishStockStatus(true); }catch(err){} return;
   }
   const codes=new Set(p.rows.map(r=>r.code)).size;
