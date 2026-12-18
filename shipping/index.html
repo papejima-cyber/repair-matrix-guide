@@ -11,7 +11,7 @@ button{cursor:pointer}button.primary{background:var(--pri);border-color:var(--pr
 .tabs{display:flex;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.tabs button{padding:10px 16px 9px;font-size:15px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--sub)}.tabs button.on{background:none;color:var(--text);font-weight:700;border-bottom-color:var(--brand)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-size:12px;white-space:nowrap}
 td.num{text-align:right}.mono{font-family:Consolas,monospace;word-break:break-all}.okrow{background:#f0faf2}.tag{font-size:12px;padding:1px 8px;border-radius:9px;background:#eef1f5;color:var(--sub);white-space:nowrap}.tag.ok{background:#dafbe1;color:var(--ok)}
-tr.r.adm{user-select:none}input[type=checkbox]{width:18px;height:18px}#err{color:var(--bad)}
+tr.r td{user-select:none;-webkit-user-select:none}tr.r.adm td.cd{user-select:text;-webkit-user-select:text;cursor:text}tr.r.adm td:first-child{cursor:pointer}input[type=checkbox]{width:18px;height:18px}#err{color:var(--bad)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#18222e;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:.95}
 .hint{color:var(--sub);font-size:13px}.up-info{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:6px;background:#f8fafb}.badge.amb{background:var(--amber);color:#16202a}.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
@@ -67,6 +67,9 @@ function eff(e){const c=C[e.id];const pt=ts(e.okTs)||ts(e.okAt);
  if(c&&ts(c.at)>=pt) return {ok:!!c.ok,at:c.at,by:c.by||''};
  return {ok:!!e.ok,at:e.okAt,by:''};}
 function addEvents(list){ for(const e of list){ const o=ALL.get(e.id); if(!o||ts(e.okTs)>=ts(o.okTs)) ALL.set(e.id,e); } }
+function qtyTxt(e){const u=String(e.unit||'').toUpperCase(),q=e.qty;
+ if(u==='PAC'){const pc=e.pcQty!=null?e.pcQty:q;return esc(String(pc))+' PC / '+esc(String(q))+' PAC';}
+ return esc(String(q))+' '+(u==='M'?'M':'PC');}
 function rows(){
  const w=$('wh').value,q=$('q').value.trim().toUpperCase(), m=$('mon').value;
  let list=[...ALL.values()].filter(e=>{const x=eff(e);
@@ -80,11 +83,11 @@ function drawMain(){
  $('monthBox').style.display=view==='c'?'':'none';
  $('tabP').classList.toggle('on',view==='p'); $('tabC').classList.toggle('on',view==='c');
  const r=rows(), pages=Math.max(1,Math.ceil(r.length/PAGE)); if(page>=pages) page=pages-1;
- $('sum').textContent=(view==='p'?'미확인 ':$('mon').value.replace('-','년 ')+'월 확인 완료 ')+r.length+'건'+(token?' · 행을 더블 클릭하거나 체크하면 '+(view==='p'?'확인':'확인 해제')+' 표시':'');
+ $('sum').textContent=(view==='p'?'미확인 ':$('mon').value.replace('-','년 ')+'월 확인 완료 ')+r.length+'건'+(token?' · 확인 칸을 더블 클릭하거나 체크하면 '+(view==='p'?'확인':'확인 해제')+' 표시':'');
  $('body').innerHTML=r.slice(page*PAGE,page*PAGE+PAGE).map(e=>{const x=eff(e);
   const mark=token?`<input type="checkbox" data-id="${esc(e.id)}" ${x.ok?'checked':''}> `:'';
   const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' '+esc(x.by):''}${x.at?' - '+ymd(x.at):''}</span>`:'<span class="tag">미확인</span>';
-  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}${e.techCode?' ('+esc(e.techCode)+')':''}</td><td class="mono">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${e.qty} ${esc(e.unit)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||`<tr><td colspan="9" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
+  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}${e.techCode?' ('+esc(e.techCode)+')':''}</td><td class="mono cd">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${qtyTxt(e)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||`<tr><td colspan="9" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
  $('pg').textContent=(page+1)+' / '+pages; $('pv').disabled=page<=0; $('nx').disabled=page>=pages-1;
  $('btnAll').style.display=token&&view==='p'?'':'none';
 }
@@ -138,7 +141,7 @@ async function setOk(ids,val){
 }
 const toggle=id=>{const ev=ALL.get(id);if(ev)setOk([id],!eff(ev).ok)};
 $('body').addEventListener('click',e=>{const c=e.target.closest('input[data-id]');if(c){e.preventDefault();toggle(c.dataset.id)}});
-$('body').addEventListener('dblclick',e=>{if(e.target.closest('input')||!token)return;const tr=e.target.closest('tr.r');if(tr){getSelection().removeAllRanges();toggle(tr.dataset.id)}});
+$('body').addEventListener('dblclick',e=>{if(e.target.closest('input')||!token||!e.target.closest('td:first-child'))return;const tr=e.target.closest('tr.r');if(tr){getSelection().removeAllRanges();toggle(tr.dataset.id)}});
 $('btnAll').onclick=()=>{const ids=rows().map(e=>e.id);if(!ids.length)return toast('확인할 항목이 없습니다');if(confirm(ids.length+'건을 모두 확인 처리할까요?'))setOk(ids,true)};
 $('btnAdm').onclick=()=>{const b=$('admBox');b.style.display=b.style.display==='none'?'':'none'};
 $('btnSave').onclick=()=>{token=$('tk').value.trim()||token;who=$('nm').value.trim();if(!token)return toast('토큰을 입력하세요');if(!who)return toast('확인자 이름을 입력하세요');lsSet('ship_view_token',token);lsSet('ship_view_name',who);$('tk').value='';$('admBox').style.display='none';top_();pullC().then(draw);toast('담당자로 로그인했습니다');};
