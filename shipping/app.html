@@ -1176,8 +1176,26 @@ $('lgBody').addEventListener('click',e=>{ const c=e.target.closest('[data-ok]');
 $('lgBody').addEventListener('dblclick',e=>{ if(e.target.closest('button,input')) return; const tr=e.target.closest('tr.lg'); if(tr){ getSelection().removeAllRanges(); toggleOk(tr.dataset.id); } });
 const GHTK='ship_gh_token';
 const ghGet=()=>{ try{ return localStorage.getItem(GHTK)||''; }catch(e){ return ''; } };
+/* 출고 직후 재고 (줄마다 계산) */
+function remAfterMap(){
+  const st=S.stock, out={}; if(!st.baselineAt) return out;
+  const bt=new Date(st.baselineAt), bd=localDate(bt), by={};
+  for(const e of S.log){ if(new Date(e.ts)>=bt) (by[e.code]=by[e.code]||[]).push(e); }
+  for(const code in by){
+    const evs=by[code].slice().sort((a,b)=>new Date(a.ts)-new Date(b.ts)||(a.id<b.id?-1:1)); let used=0;
+    const base=st.base.filter(r=>r.code===code).reduce((s,r)=>s+r.qty,0);
+    const ins=[]; for(const i of st.ins) for(const r of i.rows) if(r.code===code&&(r.d?r.d>bd:new Date(i.ts)>=bt)) ins.push({d:r.d||localDate(new Date(i.ts)),ts:new Date(i.ts),q:r.qty,hasD:!!r.d});
+    for(const e of evs){
+      used+=pcOf(e);
+      const inn=ins.filter(x=>x.hasD?x.d<=e.date:x.ts<=new Date(e.ts)).reduce((s,x)=>s+x.q,0);
+      out[e.id]=Math.round((base+inn-used)*1000)/1000;
+    }
+  }
+  return out;
+}
 function webEvents(){
-  return S.log.map(e=>({id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,techCode:e.techCode||'',code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}));
+  const rem=remAfterMap();
+  return S.log.map(e=>({rem:rem[e.id]!=null?rem[e.id]:null,min:minOf(S.products[e.code]),id:e.id,date:e.date,time:localTime(e.ts),tech:e.tech,techCode:e.techCode||'',code:e.code,name:e.name,qty:e.qty,unit:e.unit,pcQty:pcOf(e),batch:e.batch||'',sn:e.sn||'',ok:!!e.ok,okAt:e.okAt||null,okTs:e.okTs||null,okBy:e.okBy||''}));
 }
 function webPayload(){ const ev=webEvents(); return {updatedAt:new Date().toISOString(),count:ev.length,events:ev}; }
 function b64utf8(str){ const u=te.encode(str); let bin=''; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(bin); }

@@ -45,7 +45,7 @@ tr.r td{user-select:none;-webkit-user-select:none}tr.r.adm td.cd{user-select:tex
 </div>
 <div class="card" id="lcard" style="display:none;overflow-x:auto"><div id="lowBody"></div></div>
 <div class="card" id="tcard" style="overflow-x:auto"><div class="sub" id="sum" style="margin-bottom:6px"></div>
-<table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th></tr></thead><tbody id="body"></tbody></table>
+<table><thead><tr><th>확인</th><th>날짜</th><th>시각</th><th>출고자</th><th>제품번호</th><th>제품명</th><th>수량</th><th>배치번호</th><th>SN</th><th id="thRem" style="display:none">출고 후 재고</th></tr></thead><tbody id="body"></tbody></table>
 <div class="pager"><button id="pv">이전</button><span id="pg" class="sub"></span><button id="nx">다음</button></div></div>
 </div><div id="toast"></div>
 <script>
@@ -67,6 +67,7 @@ function eff(e){const c=C[e.id];const pt=ts(e.okTs)||ts(e.okAt);
  if(c&&ts(c.at)>=pt) return {ok:!!c.ok,at:c.at,by:c.by||''};
  return {ok:!!e.ok,at:e.okAt,by:''};}
 function addEvents(list){ for(const e of list){ const o=ALL.get(e.id); if(!o||ts(e.okTs)>=ts(o.okTs)) ALL.set(e.id,e); } }
+function remTd(e){ if(e.rem==null) return '<td class="num sub">-</td>'; const u=String(e.unit||'').toUpperCase()==='M'?'M':'PC', neg=e.rem<0, low=!neg&&e.min!=null&&e.rem<=e.min; return '<td class="num" style="font-weight:700;'+(neg?'color:var(--bad)':low?'color:var(--warn)':'')+'">'+esc(String(e.rem))+' '+u+'</td>'; }
 function qtyTxt(e){const u=String(e.unit||'').toUpperCase(),q=e.qty;
  if(u==='PAC'){const pc=e.pcQty!=null?e.pcQty:q;return esc(String(pc))+' PC / '+esc(String(q))+' PAC';}
  return esc(String(q))+' '+(u==='M'?'M':'PC');}
@@ -82,12 +83,13 @@ function drawMain(){
  $('cntP').textContent=pend; $('cntP').style.display=pend?'':'none';
  $('monthBox').style.display=view==='c'?'':'none';
  $('tabP').classList.toggle('on',view==='p'); $('tabC').classList.toggle('on',view==='c');
+ const showRem=!!token&&view==='c'; $('thRem').style.display=showRem?'':'none';
  const r=rows(), pages=Math.max(1,Math.ceil(r.length/PAGE)); if(page>=pages) page=pages-1;
  $('sum').textContent=(view==='p'?'미확인 ':$('mon').value.replace('-','년 ')+'월 확인 완료 ')+r.length+'건'+(token?' · 확인 칸을 더블 클릭하거나 체크하면 '+(view==='p'?'확인':'확인 해제')+' 표시':'');
  $('body').innerHTML=r.slice(page*PAGE,page*PAGE+PAGE).map(e=>{const x=eff(e);
   const mark=token?`<input type="checkbox" data-id="${esc(e.id)}" ${x.ok?'checked':''}> `:'';
   const tag=x.ok?`<span class="tag ok" title="${esc(x.at?new Date(x.at).toLocaleString('ko-KR'):'')}">✔ 확인${x.by?' '+esc(x.by):''}${x.at?' - '+ymd(x.at):''}</span>`:'<span class="tag">미확인</span>';
-  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}${e.techCode?' ('+esc(e.techCode)+')':''}</td><td class="mono cd">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${qtyTxt(e)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td></tr>`}).join('')||`<tr><td colspan="9" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
+  return `<tr class="r${token?' adm':''} ${x.ok?'okrow':''}" data-id="${esc(e.id)}"><td>${mark}${tag}</td><td>${e.date}</td><td>${esc(String(e.time||'').slice(0,5))}</td><td>${esc(e.tech)}${e.techCode?' ('+esc(e.techCode)+')':''}</td><td class="mono cd">${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${qtyTxt(e)}</td><td class="mono">${esc(e.batch)}</td><td class="mono">${esc(e.sn)}</td>${showRem?remTd(e):''}</tr>`}).join('')||`<tr><td colspan="${showRem?10:9}" class="sub">${view==='p'?'미확인 출고가 없습니다.':'이 달에 확인 완료된 출고가 없습니다.'}</td></tr>`;
  $('pg').textContent=(page+1)+' / '+pages; $('pv').disabled=page<=0; $('nx').disabled=page>=pages-1;
  $('btnAll').style.display=token&&view==='p'?'':'none';
 }
